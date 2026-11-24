@@ -17,3 +17,6 @@ Thumbs.db
 
 # Local AI agent tooling
 .claude/
+
+# Angular admin portal: local Supabase settings
+web-angular/src/environments/environment.ts
