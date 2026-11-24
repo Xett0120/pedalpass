@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
 import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { BicycleItem, ScreenType, UserProfile } from '../types';
-import { colors, radius } from '../theme';
+import { colors, radius, shadow } from '../theme';
 import { Icon } from '../components/Icon';
 import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
 import { parseBikeQr, unlockBike } from '../services/lockService';
@@ -248,50 +248,69 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
       {!bike ? (
         <>
           {/* Camera */}
-          <View style={styles.cameraBox}>
-            {!permission ? (
-              <ActivityIndicator color="#fff" />
-            ) : permission.granted ? (
-              <>
-                <CameraView
-                  style={StyleSheet.absoluteFill}
-                  facing="back"
-                  enableTorch={torch}
-                  barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                  onBarcodeScanned={onScanned}
-                />
-                <View style={styles.frame} pointerEvents="none">
-                  <View style={[styles.corner, { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4 }]} />
-                  <View style={[styles.corner, { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4 }]} />
-                  <View style={[styles.corner, { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4 }]} />
-                  <View style={[styles.corner, { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4 }]} />
-                </View>
-                <View style={styles.camMeta} pointerEvents="none">
-                  <View style={styles.recDot} />
-                  <T variant="tiny" style={{ color: '#fff', fontWeight: '700' }}>
-                    Point at the QR code on the bike lock
+          <View style={styles.scannerCard}>
+            <View style={styles.cameraBox}>
+              {!permission ? (
+                <ActivityIndicator color="#fff" />
+              ) : permission.granted ? (
+                <>
+                  <CameraView
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    enableTorch={torch}
+                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    onBarcodeScanned={onScanned}
+                  />
+                  <View style={styles.scanStatus} pointerEvents="none">
+                    <View style={styles.recDot} />
+                    <T variant="tiny" style={styles.scanStatusText}>SCANNER READY</T>
+                  </View>
+                  <View style={styles.frame} pointerEvents="none">
+                    <View style={[styles.corner, { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4 }]} />
+                    <View style={[styles.corner, { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4 }]} />
+                    <View style={[styles.corner, { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4 }]} />
+                    <View style={[styles.corner, { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4 }]} />
+                    <Icon name="qr_code_2" size={42} color="rgba(255,255,255,0.45)" />
+                  </View>
+                  <View style={styles.camMeta} pointerEvents="none">
+                    <Icon name="center_focus_strong" size={18} color={colors.gold} />
+                    <View style={{ flex: 1 }}>
+                      <T variant="small" style={{ color: '#fff', fontWeight: '800' }}>Align the bike QR code</T>
+                      <T variant="tiny" style={{ color: 'rgba(255,255,255,0.76)' }}>Scanning happens automatically</T>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <View style={{ alignItems: 'center', gap: 10, padding: 20 }}>
+                  <Icon name="no_photography" size={40} color="#fff" />
+                  <T variant="small" style={{ color: '#fff', textAlign: 'center' }}>
+                    PedalPass needs camera access to scan the bicycle QR code.
                   </T>
+                  <Button label="Allow Camera" icon="photo_camera" variant="light" onPress={requestPermission} />
                 </View>
-              </>
-            ) : (
-              <View style={{ alignItems: 'center', gap: 10, padding: 20 }}>
-                <Icon name="no_photography" size={40} color="#fff" />
-                <T variant="small" style={{ color: '#fff', textAlign: 'center' }}>
-                  PedalPass needs camera access to scan the bicycle QR code.
-                </T>
-                <Button label="Allow Camera" icon="photo_camera" variant="light" onPress={requestPermission} />
-              </View>
-            )}
+              )}
+            </View>
           </View>
 
-          <Card style={{ gap: 8 }}>
+          <Card style={styles.instructionsCard}>
             <Row gap={8}>
-              <Icon name="info" size={20} color={colors.primary} />
+              <View style={styles.guideIcon}><Icon name="key" size={18} color={colors.primary} /></View>
               <T variant="h3">How to unlock</T>
             </Row>
-            <T variant="small">1. Scan the QR code on the smart lock.</T>
-            <T variant="small">2. PedalPass checks your account and the bike.</T>
-            <T variant="small">3. Tap "Unlock Bicycle Now", check the brakes, tires and chain, then unlock.</T>
+            {[
+              ['qr_code_scanner', 'Scan', 'Find the QR code on the bike lock.'],
+              ['verified_user', 'Verify', 'We securely check you and the bike.'],
+              ['lock_open', 'Unlock', 'Inspect the bike, then start your ride.'],
+            ].map(([icon, title, detail], index) => (
+              <Row key={title} gap={12} style={{ alignItems: 'flex-start' }}>
+                <View style={styles.stepNumber}><T variant="tiny" style={styles.stepNumberText}>{index + 1}</T></View>
+                <View style={styles.guideIcon}><Icon name={icon} size={18} color={colors.primary} /></View>
+                <View style={{ flex: 1 }}>
+                  <T variant="small" style={{ fontWeight: '800' }}>{title}</T>
+                  <T variant="tiny">{detail}</T>
+                </View>
+              </Row>
+            ))}
           </Card>
 
           {looking && <ActivityIndicator color={colors.primary} />}
@@ -300,7 +319,11 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
       ) : (
         <>
           {/* Detected bike */}
-          <Card>
+          <Card style={styles.bikeCard}>
+            <Row gap={6} style={{ marginBottom: 12 }}>
+              <View style={styles.foundDot} />
+              <T variant="tiny" style={{ color: colors.success, fontWeight: '800', letterSpacing: 0.5 }}>BIKE FOUND</T>
+            </Row>
             <Row gap={12}>
               {bike.imageUrl ? (
                 <Image source={{ uri: bike.imageUrl }} style={styles.bikeImg} />
@@ -310,17 +333,13 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
                 </View>
               )}
               <View style={{ flex: 1, gap: 3 }}>
-                <Row gap={6} style={{ flexWrap: 'wrap' }}>
-                  <Badge label={bike.id} />
-                  <T variant="tiny">
-                    {bike.station} ({bike.bay})
-                  </T>
-                </Row>
-                <T variant="h3">{bike.model}</T>
+                <T variant="h2" style={{ color: colors.primary }}>{bike.id}</T>
+                <T variant="small" style={{ fontWeight: '700' }}>{bike.model}</T>
+                <T variant="tiny">{bike.station} • {bike.bay}</T>
                 <Row gap={8}>
-                  <Row gap={2}>
+                  <Row gap={4} style={styles.batteryPill}>
                     <Icon name="battery_charging_full" size={15} color={colors.success} />
-                    <T variant="tiny">{bike.battery}% lock battery</T>
+                    <T variant="tiny" style={{ color: colors.success, fontWeight: '700' }}>{bike.battery}% battery</T>
                   </Row>
                 </Row>
               </View>
@@ -336,16 +355,14 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
               </Row>
               {allOk && <Badge label="ALL CHECKS PASSED" bg={colors.successContainer} fg={colors.success} />}
             </Row>
-            {checks.map((c, i) => (
+            {checks.map((c) => (
               <Row key={c.title} gap={10} style={{ alignItems: 'flex-start' }}>
                 <View style={[styles.stepDot, { backgroundColor: c.ok ? colors.success : colors.error }]}>
                   <Icon name={c.ok ? 'check' : 'close'} size={14} color="#fff" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <T variant="small" style={{ fontWeight: '800', flex: 1 }}>
-                      {i + 1}. {c.title}
-                    </T>
+                    <T variant="small" style={{ fontWeight: '800', flex: 1 }}>{c.title}</T>
                     <T variant="tiny" style={{ color: c.ok ? colors.success : colors.error, fontWeight: '800' }}>
                       {c.ok ? 'PASSED' : 'FAILED'}
                     </T>
@@ -406,6 +423,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceContainer,
+    ...shadow,
+  },
+  scannerCard: {
+    padding: 4,
+    borderRadius: radius.lg + 4,
+    backgroundColor: colors.surfaceContainerLowest,
+    ...shadow,
   },
   cameraBox: {
     height: 340,
@@ -415,7 +439,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  frame: { width: 210, height: 210 },
+  scanStatus: {
+    position: 'absolute',
+    top: 14,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(9,16,35,0.68)',
+  },
+  scanStatusText: { color: '#fff', fontWeight: '800', letterSpacing: 0.7 },
+  frame: {
+    width: 210,
+    height: 210,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.08)',
+  },
   corner: { position: 'absolute', width: 36, height: 36, borderColor: colors.gold, borderRadius: 4 },
   camMeta: {
     position: 'absolute',
@@ -424,14 +467,43 @@ const styles = StyleSheet.create({
     right: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.full,
+    gap: 10,
+    backgroundColor: 'rgba(9,16,35,0.76)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.md,
   },
-  recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ff4d4d' },
+  recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
+  instructionsCard: { gap: 14 },
+  guideIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.secondaryContainer,
+  },
+  stepNumber: {
+    width: 22,
+    height: 22,
+    marginTop: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  stepNumberText: { color: '#fff', fontWeight: '800' },
+  bikeCard: { padding: 16 },
+  foundDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
   bikeImg: { width: 76, height: 76, borderRadius: radius.md, backgroundColor: colors.surfaceContainer },
+  batteryPill: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.successContainer,
+  },
   stepDot: {
     width: 24,
     height: 24,
