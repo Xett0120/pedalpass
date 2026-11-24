@@ -1,5 +1,23 @@
 import React, { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Easing, StyleSheet, View } from 'react-native';
+import { Alert, Animated, BackHandler, Easing, Platform, StyleSheet, View } from 'react-native';
+
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  Alert.alert = (title: string, message?: string, buttons?: any[]) => {
+    const text = [title, message].filter(Boolean).join('\n\n');
+    if (buttons && buttons.length > 1) {
+      const actionBtn = buttons.find((b) => b.style !== 'cancel') || buttons[buttons.length - 1];
+      const cancelBtn = buttons.find((b) => b.style === 'cancel') || buttons[0];
+      if (window.confirm(text)) {
+        actionBtn?.onPress?.();
+      } else {
+        cancelBtn?.onPress?.();
+      }
+    } else {
+      window.alert(text);
+      buttons?.[0]?.onPress?.();
+    }
+  };
+}
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BicycleItem, RideRecord, ScreenType, UserProfile } from './src/types';

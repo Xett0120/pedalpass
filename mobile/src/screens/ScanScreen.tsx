@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
+import jsQR from 'jsqr';
 import { BicycleItem, ScreenType, UserProfile } from '../types';
 import { colors, radius, shadow } from '../theme';
 import { Icon } from '../components/Icon';
-import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
+import { Badge, Button, Card, Field, Header, Row, Screen, T } from '../components/ui';
 import { parseBikeQr, unlockBike } from '../services/lockService';
 import {
   cancelRide,
@@ -68,11 +69,91 @@ function accessChecks(user: UserProfile, bike: BicycleItem, hasActiveRide: boole
   ];
 }
 
+/** Live HTML5 webcam QR scanner for Web browsers (where expo-camera onBarcodeScanned is unsupported). */
+function WebCameraQrView({ onDetect }: { onDetect: (text: string) => void }) {
+  const videoRef = useRef<any>(null);
+  const [camError, setCamError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
+    let stream: MediaStream | null = null;
+    let timer: any = null;
+    let cancelled = false;
+
+    const startWebcam = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setCamError('Webcam API not available in this browser tab. Use Upload QR Image or Paste QR Text below.');
+          return;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.setAttribute('playsinline', 'true');
+          await videoRef.current.play().catch(() => {});
+        }
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        timer = setInterval(() => {
+          const vid = videoRef.current;
+          if (!vid || vid.readyState < 2 || !ctx) return;
+          const w = vid.videoWidth || 640;
+          const h = vid.videoHeight || 480;
+          canvas.width = w;
+          canvas.height = h;
+          ctx.drawImage(vid, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const hit = jsQR(imgData.data, w, h);
+          if (hit && hit.data) {
+            onDetect(hit.data);
+          }
+        }, 220);
+      } catch (err: any) {
+        setCamError(err?.message || 'Camera permission denied or no webcam found. Use Upload QR Image below.');
+      }
+    };
+
+    startWebcam();
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+    };
+  }, [onDetect]);
+
+  if (camError) {
+    return (
+      <View style={{ alignItems: 'center', gap: 10, padding: 20 }}>
+        <Icon name="qr_code_scanner" size={40} color="#fff" />
+        <T variant="small" style={{ color: '#fff', textAlign: 'center' }}>
+          {camError}
+        </T>
+      </View>
+    );
+  }
+
+  return React.createElement('video', {
+    ref: videoRef,
+    muted: true,
+    playsInline: true,
+    style: { width: '100%', height: '100%', objectFit: 'cover', position: 'absolute', top: 0, left: 0 },
+  });
+}
+
 export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide, onBikesChanged, swap, onSwapAborted }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [bike, setBike] = useState<BicycleItem | null>(null);
   const [qrCode, setQrCode] = useState(''); // secret part of the scanned QR, checked by start_ride
+  const [manualQrInput, setManualQrInput] = useState('');
   const [looking, setLooking] = useState(false);
   const [countdown, setCountdown] = useState(45);
   const [unlocking, setUnlocking] = useState(false);
@@ -149,18 +230,56 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
     setBike(found);
   };
 
-  const onScanned = (result: BarcodeScanningResult) => {
-    if (scanLock.current || bike || looking) return;
+  const handleQrString = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed || scanLock.current || bike || looking) return;
     scanLock.current = true;
-    const qr = parseBikeQr(result.data);
+    const qr = parseBikeQr(trimmed);
     if (qr && !qr.code) {
-      Alert.alert('Old QR code', `This QR code on ${qr.bikeId} no longer works. Please tell an admin so they can print a new one.`, [
+      Alert.alert('Old QR code', `This QR code on ${qr.bikeId} no longer works. Please print or download the current QR code from the Admin Portal -> QR Codes page.`, [
         { text: 'OK', onPress: () => (scanLock.current = false) },
       ]);
       return;
     }
     setQrCode(qr?.code ?? '');
-    selectBikeById(qr?.bikeId ?? null, result.data);
+    selectBikeById(qr?.bikeId ?? null, trimmed);
+  };
+
+  const onScanned = (result: BarcodeScanningResult) => {
+    handleQrString(result.data);
+  };
+
+  const uploadQrImageOnWeb = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new window.Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0);
+          const imageData = ctx.getImageData(0, 0, img.width, img.height);
+          const decoded = jsQR(imageData.data, img.width, img.height);
+          if (decoded && decoded.data) {
+            handleQrString(decoded.data);
+          } else {
+            Alert.alert('No QR Code Detected', 'Could not read a QR code from that image. Please choose a clear QR code PNG downloaded from the Admin Portal (QR Codes page).');
+          }
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   };
 
   /** Checklist done: unlock (reporting any problems once riding), or report and pick another bike. */
@@ -250,7 +369,29 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
           {/* Camera */}
           <View style={styles.scannerCard}>
             <View style={styles.cameraBox}>
-              {!permission ? (
+              {Platform.OS === 'web' ? (
+                <>
+                  <WebCameraQrView onDetect={handleQrString} />
+                  <View style={styles.scanStatus} pointerEvents="none">
+                    <View style={styles.recDot} />
+                    <T variant="tiny" style={styles.scanStatusText}>WEB SCANNER READY</T>
+                  </View>
+                  <View style={styles.frame} pointerEvents="none">
+                    <View style={[styles.corner, { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4 }]} />
+                    <View style={[styles.corner, { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4 }]} />
+                    <View style={[styles.corner, { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4 }]} />
+                    <View style={[styles.corner, { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4 }]} />
+                    <Icon name="qr_code_2" size={42} color="rgba(255,255,255,0.45)" />
+                  </View>
+                  <View style={styles.camMeta} pointerEvents="none">
+                    <Icon name="center_focus_strong" size={18} color={colors.gold} />
+                    <View style={{ flex: 1 }}>
+                      <T variant="small" style={{ color: '#fff', fontWeight: '800' }}>Hold QR code to webcam or upload below</T>
+                      <T variant="tiny" style={{ color: 'rgba(255,255,255,0.76)' }}>Live jsQR browser decoder active</T>
+                    </View>
+                  </View>
+                </>
+              ) : !permission ? (
                 <ActivityIndicator color="#fff" />
               ) : permission.granted ? (
                 <>
@@ -291,6 +432,43 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
               )}
             </View>
           </View>
+
+          {/* Upload QR Image or Paste QR Text (especially handy in desktop browser testing!) */}
+          <Card style={{ gap: 10 }}>
+            <Row gap={8}>
+              <View style={styles.guideIcon}><Icon name="qr_code" size={18} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <T variant="h3">Upload or Paste Bike QR Code</T>
+                <T variant="tiny">Download a bike QR PNG from the Admin Portal (QR Codes page) or paste its PEDALPASS:BP-001:... payload</T>
+              </View>
+            </Row>
+            {Platform.OS === 'web' && (
+              <Button
+                label="Upload QR Code Image (PNG / JPG)"
+                icon="upload_file"
+                variant="outline"
+                onPress={uploadQrImageOnWeb}
+              />
+            )}
+            <Row gap={8}>
+              <View style={{ flex: 1 }}>
+                <Field
+                  value={manualQrInput}
+                  onChangeText={setManualQrInput}
+                  placeholder="PEDALPASS:BP-001:..."
+                  icon="qr_code_2"
+                  autoCapitalize="none"
+                />
+              </View>
+              <Button
+                small
+                label="Verify QR"
+                icon="check_circle"
+                disabled={!manualQrInput.trim()}
+                onPress={() => handleQrString(manualQrInput)}
+              />
+            </Row>
+          </Card>
 
           <Card style={styles.instructionsCard}>
             <Row gap={8}>
@@ -411,7 +589,8 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
           onClose={() => setInspecting(false)}
           onDone={onInspected}
         />
-      )}    </Screen>
+      )}
+    </Screen>
   );
 }
 
