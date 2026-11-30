@@ -96,16 +96,11 @@ export async function fetchOpenWorkOrders(): Promise<WorkOrderItem[]> {
 
 /* ---------- Bikes and hubs ---------- */
 
-/** A lock battery at or below this (%) makes a bike Unavailable — same rule as min_ride_battery() (migration 011). */
-export const LOW_BATTERY = 20;
-export const isLowBattery = (b: { battery: number }) => b.battery <= LOW_BATTERY;
-
-/** What a bike shows as: its database status, except an available bike with a low lock battery is "unavailable". */
-export type ShownStatus = BicycleItem['status'] | 'unavailable';
-export const shownStatus = (b: { status: BicycleItem['status']; battery: number }): ShownStatus =>
-  b.status === 'available' && isLowBattery(b) ? 'unavailable' : b.status;
+/** What a bike shows as comes directly from its operational status. */
+export type ShownStatus = BicycleItem['status'];
+export const shownStatus = (b: { status: BicycleItem['status'] }): ShownStatus => b.status;
 /** Can be borrowed right now. */
-export const isReady = (b: { status: BicycleItem['status']; battery: number }) => shownStatus(b) === 'available';
+export const isReady = (b: { status: BicycleItem['status'] }) => b.status === 'available';
 
 type BikeRow = {
   id: string;

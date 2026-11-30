@@ -20,10 +20,9 @@ type RideRow = {
 };
 type SwapRow = { id: number; created_at: string; old_bike_id: string; new_bike_id: string; reason: string; profiles: { name: string } | null };
 
-/** Labels for what a bike shows as (lib/data.ts shownStatus: low lock battery → unavailable). */
+/** Labels for each operational bike status. */
 export const BIKE_STATUS_LABEL: Record<ShownStatus, string> = {
   available: 'Available',
-  unavailable: 'Unavailable (low battery)',
   in_use: 'In use',
   inspection: 'Under inspection',
   maintenance: 'Under maintenance',
@@ -31,7 +30,6 @@ export const BIKE_STATUS_LABEL: Record<ShownStatus, string> = {
 };
 const STATUS_TONE: Record<ShownStatus, string> = {
   available: 'bg-success-container text-success',
-  unavailable: 'bg-[#3a2414] text-[#fb923c]',
   in_use: 'bg-primary-light/15 text-primary-light',
   inspection: 'bg-tertiary-container text-tertiary',
   maintenance: 'bg-error-container text-error',

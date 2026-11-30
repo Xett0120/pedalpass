@@ -6,13 +6,12 @@
 /** A bike's status as stored in the database (migrations 009–011). */
 export type BikeStatus = 'available' | 'in_use' | 'inspection' | 'maintenance' | 'locked';
 
-/** What a bike shows as: an available bike at 20% lock battery or lower is "unavailable". */
-export type ShownStatus = BikeStatus | 'unavailable';
+export type ShownStatus = BikeStatus;
 
 export interface Bike {
   id: string; // 'BP-001' — the code printed on the QR
   model: string;
-  battery: number; // lock battery, 0–100
+  battery: number; // legacy database field; not exposed by the current hardware or UI
   station: string;
   bay: string;
   status: BikeStatus;
@@ -99,15 +98,10 @@ export interface Session {
   user: { id: string; email: string };
 }
 
-/** Lock battery at or below this (%) makes a bike Unavailable — same rule as the database (migration 011). */
-export const LOW_BATTERY = 20;
-
-export const shownStatus = (b: Pick<Bike, 'status' | 'battery'>): ShownStatus =>
-  b.status === 'available' && b.battery <= LOW_BATTERY ? 'unavailable' : b.status;
+export const shownStatus = (b: Pick<Bike, 'status'>): ShownStatus => b.status;
 
 export const STATUS_LABEL: Record<ShownStatus, string> = {
   available: 'Available',
-  unavailable: 'Unavailable',
   in_use: 'In use',
   inspection: 'Under inspection',
   maintenance: 'Maintenance',

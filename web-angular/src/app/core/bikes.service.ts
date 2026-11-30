@@ -4,7 +4,7 @@ import { Bike, BikeQr, Report, Ride } from './models';
 import { SupabaseApi } from './supabase-api.service';
 
 /** New or edited bike details an admin can type in. Status is never typed: the database sets it. */
-export type BikeInput = Pick<Bike, 'id' | 'model' | 'node_id' | 'battery'>;
+export type BikeInput = Pick<Bike, 'id' | 'model' | 'node_id'>;
 
 export const STATION = 'Elida Covered Court'; // the only station
 

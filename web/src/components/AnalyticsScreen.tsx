@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, LOW_BATTERY, ShownStatus, shownStatus } from '../lib/data';
+import { fetchBikes, ShownStatus, shownStatus } from '../lib/data';
 import { downloadCsv, isoDate } from '../lib/csv';
 import { buildInsights, hourLabel, Insight, issueParts, maintenancePriority, OrderRec, recurringProblems, RideRec, ridesByHour } from '../lib/insights';
 import { BIKE_STATUS_LABEL } from './BikeHistoryScreen';
@@ -189,7 +189,6 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
         orders: data.orders,
         pendingApprovals: pending.length,
         oldestPendingHours: pending.length ? (Date.now() - oldest) / 3600000 : null,
-        lowBattery: LOW_BATTERY,
       }),
     };
   }, [data, group, days]);
@@ -329,7 +328,7 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <Panel title="Maintenance priority" note="Most urgent first: open reports, repeat problems, low lock battery and heavy use">
+            <Panel title="Maintenance priority" note="Most urgent first: open reports, repeat problems and heavy use">
               <BarList
                 items={view.priority.map((p, i) => ({ id: p.bikeId, value: p.score, valueText: `#${i + 1}`, note: p.reasons.join(', ') }))}
                 onOpen={onOpenBike}
@@ -387,10 +386,9 @@ function Recommendations({ insights }: { insights: Insight[] }) {
 }
 
 // Bike states (not categories): each wears a status color plus its label and count, never color alone.
-export const STATUS_ORDER: ShownStatus[] = ['available', 'unavailable', 'in_use', 'inspection', 'maintenance', 'locked'];
+export const STATUS_ORDER: ShownStatus[] = ['available', 'in_use', 'inspection', 'maintenance', 'locked'];
 export const STATUS_FILL: Record<ShownStatus, string> = {
   available: '#4ade80',
-  unavailable: '#fb923c', // low lock battery
   in_use: '#7f9cf3',
   inspection: '#f5b82e',
   maintenance: '#ff6b6b',

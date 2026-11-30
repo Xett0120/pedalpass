@@ -7,7 +7,7 @@ import { Donut, TrendChart } from './charts';
 import { ScreenType } from '../types';
 import { StaffProfile } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, fetchWorkOrders, isReady, loadingText, shownStatus, useQuery } from '../lib/data';
+import { fetchBikes, fetchWorkOrders, isReady, loadingText, useQuery } from '../lib/data';
 
 interface AdminDashboardScreenProps {
   profile: StaffProfile;
@@ -79,7 +79,6 @@ function Dashboard({
 
   const { bikes, riders } = data;
   const ready = bikes.filter(isReady).length;
-  const unavailable = bikes.filter((b) => shownStatus(b) === 'unavailable').length;
   const inUse = bikes.filter((b) => b.status === 'in_use').length;
   const inspection = bikes.filter((b) => b.status === 'inspection').length;
   const maintenance = bikes.filter((b) => b.status === 'maintenance').length;
@@ -113,7 +112,7 @@ function Dashboard({
         </p>
         <p className="text-sm mt-2 text-on-surface-variant">
           <span className="font-semibold text-primary-light mr-1.5">{inUse} out now</span>
-          {inspection + maintenance + unavailable} unavailable
+          {inspection + maintenance} unavailable
         </p>
       </Card>
 
@@ -190,7 +189,6 @@ function Dashboard({
           <Line icon="pedal_bike" tone="text-primary-light" label="In use" value={inUse} />
           <Line icon="search" tone="text-tertiary" label="Under inspection" value={inspection} />
           <Line icon="build" tone="text-error" label="Under maintenance" value={maintenance} />
-          <Line icon="battery_alert" tone="text-[#fb923c]" label="Unavailable (low lock battery)" value={unavailable} />
         </dl>
       </Card>
     </div>

@@ -1,5 +1,5 @@
 /**
- * Bikes — the whole fleet in one table: bike and lock ID, lock battery, status and lock state,
+ * Bikes — the whole fleet in one table: bike and lock ID, status and lock state,
  * with a History button per bike (BikeHistoryScreen) and "Add bike", which saves the bike and shows its
  * new QR code to print.
  * Lock state comes from the ride status until the smart locks report it themselves: a bike out on a
@@ -18,7 +18,6 @@ const CODE = /^BP-\d{3}$/;
 
 const STATUS_PILL: Record<ShownStatus, string> = {
   available: 'bg-success-container text-success',
-  unavailable: 'bg-[#3a2414] text-[#fb923c]',
   in_use: 'bg-primary-light/15 text-primary-light',
   inspection: 'bg-tertiary-container text-tertiary',
   maintenance: 'bg-error-container text-error',
@@ -27,7 +26,6 @@ const STATUS_PILL: Record<ShownStatus, string> = {
 
 const STATUS_SHORT: Record<ShownStatus, string> = {
   ...BIKE_STATUS_LABEL,
-  unavailable: 'Unavailable',
   inspection: 'Inspection',
   maintenance: 'Maintenance',
 };
@@ -252,7 +250,6 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
     const { error: err } = await supabase.from('bikes').insert({
       id,
       model: model.trim() || 'DYCI Campus Cruiser',
-      battery: 100,
       range_km: 0,
       station: STATION,
       bay: 'N/A',
@@ -332,7 +329,7 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
               <input value={model} onChange={(e) => setModel(e.target.value)} className={field} />
             </label>
             <p className="text-xs text-on-surface-variant">
-              Station: {STATION}. The bike starts as Available with a full lock battery.
+              Station: {STATION}. The bike starts as Available.
             </p>
             {(problem || error) && <p className="text-sm text-error">{error || problem}</p>}
             <button

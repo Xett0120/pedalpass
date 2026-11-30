@@ -34,7 +34,7 @@ const NAV: NavItem[] = [
   { id: 'admin_dashboard', label: 'Dashboard', icon: 'space_dashboard', title: 'Dashboard', subtitle: 'PedalPass at a glance' },
   { id: 'maintenance', label: 'Reports', icon: 'list_alt', title: 'List of Reports', subtitle: 'Every problem riders and admins reported, open and fixed' },
   { id: 'maintenance_list', label: 'Maintenance', icon: 'build', title: 'Maintenance List', subtitle: 'Bikes that need maintenance right now' },
-  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its lock battery, status and lock' },
+  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its status and smart lock' },
   { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', subtitle: 'Riders, reports, repairs and swaps for this bike', under: 'bikes' },
   { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals', subtitle: 'Riders waiting for their identity check' },
   { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics', subtitle: 'Usage trends, comparisons and recommendations' },

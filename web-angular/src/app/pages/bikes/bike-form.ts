@@ -35,7 +35,6 @@ export class BikeForm implements OnInit {
     id: ['', [Validators.required, Validators.pattern(BIKE_CODE)]],
     node_id: ['', Validators.required],
     model: ['DYCI Campus Cruiser', Validators.required],
-    battery: [100, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
 
   ngOnInit() {
@@ -66,7 +65,6 @@ export class BikeForm implements OnInit {
       id: v.id.trim().toUpperCase(),
       node_id: v.node_id.trim().toUpperCase(),
       model: v.model.trim(),
-      battery: Number(v.battery),
     });
   }
 }

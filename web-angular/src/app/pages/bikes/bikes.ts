@@ -95,7 +95,7 @@ export class BikesPage implements OnInit {
     const editing = this.editing();
     this.saving.set(true);
     const request = editing
-      ? this.bikesApi.update(editing.id, { model: input.model, node_id: input.node_id, battery: input.battery })
+      ? this.bikesApi.update(editing.id, { model: input.model, node_id: input.node_id })
       : this.bikesApi.add(input);
 
     request.subscribe({

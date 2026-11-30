@@ -8,7 +8,7 @@ interface LandingPageProps {
 }
 
 const operations = [
-  { icon: 'pedal_bike', title: 'Fleet visibility', text: 'See bicycle availability, smart-lock status, and battery health in one place.' },
+  { icon: 'pedal_bike', title: 'Fleet visibility', text: 'See bicycle availability, smart-lock status, and ride activity in one place.' },
   { icon: 'shield', title: 'Rider safety', text: 'Keep urgent alerts, active rides, and campus response information within reach.' },
   { icon: 'construction', title: 'Maintenance flow', text: 'Turn rider reports into a clear repair queue and return fixed bikes to service.' },
   { icon: 'monitoring', title: 'Campus insights', text: 'Review ride activity and usage patterns to support better mobility decisions.' },
@@ -140,7 +140,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
               <div className="landing-preview__heading"><span><small>Campus overview</small><strong>Good evening, Admin</strong></span><span className="material-symbols-outlined">notifications</span></div>
               <div className="landing-preview__stats">
                 <span><i className="landing-preview__icon landing-preview__icon--blue material-symbols-outlined">directions_bike</i><small>Fleet</small><strong>Bike status</strong></span>
-                <span><i className="landing-preview__icon landing-preview__icon--gold material-symbols-outlined">battery_charging_full</i><small>Smart locks</small><strong>Battery health</strong></span>
+                <span><i className="landing-preview__icon landing-preview__icon--gold material-symbols-outlined">lock</i><small>Smart locks</small><strong>Lock status</strong></span>
                 <span><i className="landing-preview__icon landing-preview__icon--green material-symbols-outlined">verified_user</i><small>Safety</small><strong>Ride oversight</strong></span>
               </div>
               <div className="landing-preview__chart">

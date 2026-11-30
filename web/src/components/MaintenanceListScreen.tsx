@@ -1,21 +1,17 @@
 /**
- * Maintenance List — the bikes that need maintenance right now: on hold (Under Inspection / Maintenance),
- * with open reports, or with a low lock battery. Most urgent first (lib/insights.ts maintenancePriority).
+ * Maintenance List — bikes on hold (Under Inspection / Maintenance) or with open reports.
  * The admin contacts maintenance, then marks the reports fixed in List of Reports.
  */
 import React from 'react';
 import { BicycleItem } from '../types';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, fetchWorkOrders, formatTime, isLowBattery, loadingText, ShownStatus, shownStatus, useQuery } from '../lib/data';
+import { fetchBikes, fetchWorkOrders, formatTime, loadingText, ShownStatus, shownStatus, useQuery } from '../lib/data';
 import { downloadCsv, isoDate } from '../lib/csv';
 import { maintenancePriority } from '../lib/insights';
 import { BIKE_STATUS_LABEL } from './BikeHistoryScreen';
 import { PRIORITY_TONE, STEPS, Stat } from './ReportsListScreen';
 
-const CHARGE_SOON = 30; // flag for charging; at 20% or lower a bike is Unavailable (lib/data.ts LOW_BATTERY)
-
 const STATUS_TONE: Partial<Record<ShownStatus, string>> = {
-  unavailable: 'bg-[#3a2414] text-[#fb923c]',
   inspection: 'bg-tertiary-container text-on-tertiary-container',
   maintenance: 'bg-error-container text-on-error-container',
   locked: 'bg-surface-container text-on-surface-variant',
@@ -50,7 +46,7 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
       const since = reports.length ? Math.min(...reports.map((r) => Date.parse(r.createdAt))) : null;
       return { bike: b, reports, since, score: score.get(b.id)?.score ?? 0 };
     })
-    .filter((r) => r.bike.status === 'inspection' || r.bike.status === 'maintenance' || r.reports.length > 0 || r.bike.battery < CHARGE_SOON)
+    .filter((r) => r.bike.status === 'inspection' || r.bike.status === 'maintenance' || r.reports.length > 0)
     .sort((a, b) => b.score - a.score || (a.since ?? Infinity) - (b.since ?? Infinity));
 
   const onHold = data.bikes.filter((b) => b.status === 'inspection' || b.status === 'maintenance').length;
@@ -80,7 +76,7 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
         <Stat icon="build" tone="text-primary-light" label="Bikes needing maintenance" value={rows.length} />
         <Stat icon="block" tone="text-error" label="Out of service now" value={onHold} note="Under inspection or maintenance" />
         <Stat icon="list_alt" tone="text-tertiary" label="Open reports" value={open.length} />
-        <Stat icon="battery_alert" tone="text-tertiary" label="Low lock battery" value={data.bikes.filter((b) => b.battery < CHARGE_SOON).length} />
+        <Stat icon="check_circle" tone="text-success" label="Available bikes" value={data.bikes.filter((b) => b.status === 'available').length} />
       </section>
 
       <div className="flex items-center justify-between">
@@ -95,7 +91,7 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
         <section className="bg-surface-container-lowest border border-outline-variant/50 rounded-2xl p-10 text-center shadow-sm">
           <span className="material-symbols-outlined fill-icon text-[40px] text-success">task_alt</span>
           <p className="font-bold mt-2">Every bike is in good shape</p>
-          <p className="text-sm text-on-surface-variant">No open reports, no bikes on hold and no low lock batteries.</p>
+          <p className="text-sm text-on-surface-variant">No open reports and no bikes are on hold.</p>
         </section>
       ) : (
         <section className="bg-surface-container-lowest border border-outline-variant/50 rounded-2xl shadow-sm overflow-hidden">
@@ -125,13 +121,7 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
                     </td>
                     <td className="px-4 py-3 min-w-[260px] space-y-1.5">
                       {reports.length === 0 && (
-                        <p className="text-xs text-on-surface-variant">
-                          {bike.battery >= CHARGE_SOON
-                            ? 'On hold with no open report — check it, then make it available'
-                            : isLowBattery(bike)
-                              ? 'Charge the lock battery — riders cannot borrow it until then'
-                              : 'Charge the lock battery soon'}
-                        </p>
+                        <p className="text-xs text-on-surface-variant">On hold with no open report — check it, then make it available</p>
                       )}
                       {reports.map((o) => (
                         <div key={o.id} className="text-xs">
