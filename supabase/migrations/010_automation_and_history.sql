@@ -131,12 +131,12 @@ begin
   if not found then raise exception 'Bike % not found', p_bike_id; end if;
   if b.status <> 'available' then raise exception '% is not available right now', p_bike_id; end if;
   if b.battery < min_ride_battery() then
-    raise exception '% has a low lock battery (% percent). Please choose another bike.', p_bike_id, b.battery;
+    raise exception '% has a low lock battery. Please choose another bike.', p_bike_id;
   end if;
 
   update bikes set status = 'in_use', updated_at = now() where id = p_bike_id;
   insert into rides (user_id, bike_id, from_location)
-  values (auth.uid(), p_bike_id, b.station || ' ' || b.bay)
+  values (auth.uid(), p_bike_id, b.station)
   returning * into r;
   return r;
 end $$;

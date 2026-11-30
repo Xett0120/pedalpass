@@ -15,5 +15,5 @@ export class StatusBadge {
 
   protected readonly status = computed(() => shownStatus(this.bike()));
   protected readonly label = computed(() => STATUS_LABEL[this.status()]);
-  protected readonly title = computed(() => (this.status() === 'unavailable' ? 'Lock battery 20% or lower' : ''));
+  protected readonly title = computed(() => (this.status() === 'unavailable' ? 'Low lock battery' : ''));
 }

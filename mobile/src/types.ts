@@ -36,6 +36,8 @@ export interface UserProfile {
   /** Identity check (school ID + COR + selfie) */
   verificationStatus?: VerificationStatus;
   rejectionReason?: string;
+  /** null = a new account still needs the guide; undefined = guide migration not installed yet */
+  guideCompletedAt?: string | null;
 }
 
 export type VerificationStatus = 'needs_documents' | 'pending_review' | 'approved' | 'rejected';
@@ -104,4 +106,8 @@ export interface RideRecord {
   distanceKm: number;
   status: 'Completed' | 'Issue Reported';
   note?: string;
+  experience?: 'no_problems' | 'problem';
+  feedbackProblems: string[];
+  feedbackNote?: string;
+  feedbackUnsafe: boolean;
 }

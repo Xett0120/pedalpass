@@ -7,7 +7,7 @@ import { Donut, TrendChart } from './charts';
 import { ScreenType } from '../types';
 import { StaffProfile } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, fetchWorkOrders, isReady, LOW_BATTERY, loadingText, shownStatus, useQuery } from '../lib/data';
+import { fetchBikes, fetchWorkOrders, isReady, loadingText, shownStatus, useQuery } from '../lib/data';
 
 interface AdminDashboardScreenProps {
   profile: StaffProfile;
@@ -190,7 +190,7 @@ function Dashboard({
           <Line icon="pedal_bike" tone="text-primary-light" label="In use" value={inUse} />
           <Line icon="search" tone="text-tertiary" label="Under inspection" value={inspection} />
           <Line icon="build" tone="text-error" label="Under maintenance" value={maintenance} />
-          <Line icon="battery_alert" tone="text-[#fb923c]" label={`Unavailable (battery ${LOW_BATTERY}% or lower)`} value={unavailable} />
+          <Line icon="battery_alert" tone="text-[#fb923c]" label="Unavailable (low lock battery)" value={unavailable} />
         </dl>
       </Card>
     </div>

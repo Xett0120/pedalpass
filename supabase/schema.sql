@@ -54,8 +54,9 @@ create table bikes (
   model text not null,
   battery int not null default 100 check (battery between 0 and 100),
   range_km int not null default 0,
-  station text not null,               -- display name, e.g. 'Main Gate Station'
-  bay text not null,
+  station text not null default 'Elida Covered Court'
+    check (station = 'Elida Covered Court'),
+  bay text not null default 'N/A' check (bay = 'N/A'),
   status bike_status not null default 'available',
   image_url text,
   node_id text not null,               -- smart lock id, e.g. 'PP-LOCK-001'
@@ -73,7 +74,11 @@ create table rides (
   duration_min int,
   distance_km numeric(5, 1),
   status ride_status not null default 'active',
-  note text
+  note text,
+  experience text check (experience is null or experience in ('no_problems', 'problem')),
+  feedback_problems text[] not null default '{}'::text[],
+  feedback_note text,
+  feedback_unsafe boolean not null default false
 );
 -- A rider can only have one active ride, and a bike can only be in one active ride.
 create unique index rides_one_active_per_user on rides (user_id) where status = 'active';
@@ -85,7 +90,7 @@ create table work_orders (
   id text primary key default ('TKT-' || nextval('work_order_seq')),
   bike_id text not null references bikes (id),
   station text not null,
-  bay text not null,
+  bay text not null default 'N/A' check (bay = 'N/A'),
   priority ticket_priority not null default 'P2',
   issue_title text not null,
   reported_by text not null,           -- display text, e.g. 'Gabriel Santos (Student)'
@@ -199,7 +204,7 @@ begin
 
   update bikes set status = 'in_use', updated_at = now() where id = p_bike_id;
   insert into rides (user_id, bike_id, from_location)
-  values (auth.uid(), p_bike_id, b.station || ' ' || b.bay)
+  values (auth.uid(), p_bike_id, b.station)
   returning * into r;
   return r;
 end $$;
@@ -231,6 +236,56 @@ begin
 
   update bikes
   set status = case when p_condition = 'damaged' then 'maintenance'::bike_status else 'available'::bike_status end,
+      updated_at = now()
+  where id = r.bike_id;
+
+  return r;
+end $$;
+
+-- Ends a ride and stores the experience answer shown in the rider's history.
+create function end_ride_with_feedback(
+  p_ride_id uuid,
+  p_condition text,
+  p_feedback_problems text[] default '{}'::text[],
+  p_feedback_note text default null,
+  p_feedback_unsafe boolean default false,
+  p_to_location text default null
+) returns rides
+language plpgsql security definer set search_path = public as $$
+declare
+  r rides;
+  mins int;
+begin
+  select * into r from rides
+  where id = p_ride_id and user_id = auth.uid() and status = 'active'
+  for update;
+  if not found then raise exception 'No active ride found'; end if;
+
+  mins := greatest(1, round(extract(epoch from (now() - r.started_at)) / 60)::int);
+
+  update rides set
+    ended_at = now(),
+    to_location = coalesce(p_to_location, r.from_location),
+    duration_min = mins,
+    distance_km = round(mins * 0.25, 1),
+    status = case when p_condition = 'good' then 'Completed'::ride_status else 'Issue Reported'::ride_status end,
+    note = case p_condition
+      when 'minor' then 'Problem reported by rider'
+      when 'damaged' then 'Rider reported: bike may be unsafe'
+    end,
+    experience = case when coalesce(array_length(p_feedback_problems, 1), 0) = 0 then 'no_problems' else 'problem' end,
+    feedback_problems = coalesce(p_feedback_problems, '{}'::text[]),
+    feedback_note = nullif(trim(coalesce(p_feedback_note, '')), ''),
+    feedback_unsafe = p_feedback_unsafe
+  where id = p_ride_id
+  returning * into r;
+
+  update bikes
+  set status = case
+        when p_condition = 'damaged' then 'maintenance'::bike_status
+        when p_condition = 'minor' then 'inspection'::bike_status
+        else 'available'::bike_status
+      end,
       updated_at = now()
   where id = r.bike_id;
 
@@ -303,22 +358,19 @@ alter publication supabase_realtime add table bikes, rides, work_orders, alerts;
 
 -- ───────────────────────── Sample data ─────────────────────────
 insert into stations (id, name, code, total_bays, node_id, status, status_message) values
-  ('st-01', 'Main Gate Hub',    'MG-01', 15, 'ESP32 Node 01', 'optimal', null),
-  ('st-02', 'Science Quad Hub', 'SQ-02', 12, 'ESP32 Node 02', 'optimal', null),
-  ('st-03', 'Admin Hall Hub',   'AH-03', 10, 'ESP32 Node 03', 'optimal', null),
-  ('st-04', 'Gymnasium Hub',    'GH-04', 15, 'ESP32 Node 04', 'warning', 'Bay 02 Reader Timeout');
+  ('st-cc', 'Elida Covered Court', 'CC-01', 0, 'ESP32 Node 01', 'optimal', null);
 
 insert into bikes (id, model, battery, range_km, station, bay, status, node_id) values
-  ('BP-001', 'DYCI Campus Cruiser',  94, 42, 'Main Gate Station', 'Bay 01', 'available',   'PP-LOCK-001'),
-  ('BP-008', 'DYCI Campus Cruiser',  92, 38, 'Main Gate Station', 'Bay 04', 'available',   'PP-LOCK-008'),
-  ('BP-012', 'DYCI Campus Cruiser',  88, 35, 'Science Quad Hub',  'Bay 03', 'available',   'PP-LOCK-012'),
-  ('BP-014', 'Campus Cruiser Gen-2', 14,  6, 'Gym Station',       'Bay 02', 'maintenance', 'PP-LOCK-014'),
-  ('BP-015', 'DYCI Campus Cruiser',  76, 31, 'Admin Hall Hub',    'Bay 05', 'maintenance', 'PP-LOCK-015');
+  ('BP-001', 'DYCI Campus Cruiser',  94, 42, 'Elida Covered Court', 'N/A', 'available',   'PP-LOCK-001'),
+  ('BP-008', 'DYCI Campus Cruiser',  92, 38, 'Elida Covered Court', 'N/A', 'available',   'PP-LOCK-008'),
+  ('BP-012', 'DYCI Campus Cruiser',  88, 35, 'Elida Covered Court', 'N/A', 'available',   'PP-LOCK-012'),
+  ('BP-014', 'Campus Cruiser Gen-2', 14,  6, 'Elida Covered Court', 'N/A', 'maintenance', 'PP-LOCK-014'),
+  ('BP-015', 'DYCI Campus Cruiser',  76, 31, 'Elida Covered Court', 'N/A', 'maintenance', 'PP-LOCK-015');
 
 insert into work_orders (id, bike_id, station, bay, priority, issue_title, reported_by, status, assigned_tech, parts_allocated, node_id) values
-  ('TKT-884', 'BP-014', 'Gym Station', 'Bay 02', 'P1', 'Brake Pad Wear & Caliper Binding', 'Gabriel Santos (Student)', 'Under Inspection', 'Kuya Noel B.', null, 'PP-LOCK-014'),
-  ('TKT-881', 'BP-008', 'Campus Security Gate 1', 'Retrieved via Golf Cart', 'P2', 'Rear Tire Puncture (Schrader Valve leak)', 'Campus Security Gate 1', 'Reported / Queued', null, '26" inner tube (AV) in bin 4B', 'PP-LOCK-008'),
-  ('TKT-879', 'BP-015', 'Engineering Annex Post #01', 'Post #01', 'P3', 'Chain Slip / Drivetrain Derailment', 'Prof. M. Reyes (Faculty)', 'Scheduled for Overhaul', null, null, 'PP-LOCK-015');
+  ('TKT-884', 'BP-014', 'Elida Covered Court', 'N/A', 'P1', 'Brake Pad Wear & Caliper Binding', 'Gabriel Santos (Student)', 'Under Inspection', 'Kuya Noel B.', null, 'PP-LOCK-014'),
+  ('TKT-881', 'BP-008', 'Elida Covered Court', 'N/A', 'P2', 'Rear Tire Puncture (Schrader Valve leak)', 'Campus Security Gate 1', 'Reported / Queued', null, '26" inner tube (AV) in bin 4B', 'PP-LOCK-008'),
+  ('TKT-879', 'BP-015', 'Elida Covered Court', 'N/A', 'P3', 'Chain Slip / Drivetrain Derailment', 'Prof. M. Reyes (Faculty)', 'Scheduled for Overhaul', null, null, 'PP-LOCK-015');
 
 insert into inventory (id, name, description, stock, unit, percentage, status_tag, status_type, reorder_threshold) values
   ('inv-01', '18650 Li-ion Backup Cells', '3.7V - 4.2V for smart locks & solar relay', 14, 'units', 70, '70% Good', 'good', null),

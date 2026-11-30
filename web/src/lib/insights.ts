@@ -69,7 +69,7 @@ export function maintenancePriority(bikes: BikeRec[], orders: OrderRec[], rides:
       if (p2) add(5 * p2, `${p2} open P2 report${plural(p2)}`);
       if (p3) add(2 * p3, `${p3} open minor report${plural(p3)}`);
       if (recent.length >= 2) add(2 * recent.length, `${recent.length} reports in the last 30 days`);
-      if (b.battery < 30) add(3, `lock battery ${b.battery}%`);
+      if (b.battery < 30) add(3, 'low lock battery');
       if (score > 0 && minutes >= 120) add(Math.floor(minutes / 120), `${Math.round(minutes / 60)} h of riding in this period`);
       return { bikeId: b.id, score, reasons };
     })
@@ -154,8 +154,8 @@ export function buildInsights(input: {
       tone: low.length ? 'urgent' : 'warn',
       title: low.length ? `${low.length} bike${low.length > 1 ? 's' : ''} unavailable: low lock battery` : 'Lock batteries running low',
       detail: [
-        low.length && `At ${input.lowBattery}% or lower: ${low.map((b) => `${b.id} (${b.battery}%)`).join(', ')}.`,
-        soon.length && `Charge soon (under 30%): ${soon.map((b) => `${b.id} (${b.battery}%)`).join(', ')}.`,
+        low.length && `Unavailable and needs charging: ${low.map((b) => b.id).join(', ')}.`,
+        soon.length && `Charge soon: ${soon.map((b) => b.id).join(', ')}.`,
       ]
         .filter(Boolean)
         .join(' '),

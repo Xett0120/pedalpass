@@ -29,23 +29,6 @@
       }
     </div>
 
-    <div class="row wrap">
-      <div class="field grow">
-        <label for="bay">Bay</label>
-        <input id="bay" class="input" formControlName="bay" [class.invalid]="bad('bay')" />
-        @if (bad('bay')) {
-          <span class="error-text">Enter the bike's parking spot, e.g. Bay 11.</span>
-        }
-      </div>
-      <div class="field" style="width: 130px">
-        <label for="battery">Lock battery %</label>
-        <input id="battery" class="input" type="number" min="0" max="100" formControlName="battery" [class.invalid]="bad('battery')" />
-        @if (bad('battery')) {
-          <span class="error-text">0 to 100.</span>
-        }
-      </div>
-    </div>
-
     <div class="field">
       <label for="model">Model</label>
       <input id="model" class="input" formControlName="model" [class.invalid]="bad('model')" />

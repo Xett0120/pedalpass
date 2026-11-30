@@ -146,7 +146,7 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
               </div>
               <h3 className="text-base font-semibold text-on-surface">{o.issueTitle}</h3>
               <p className="text-xs text-on-surface-variant">
-                Reported by {o.reportedBy} • {o.station} ({o.bay})
+                Reported by {o.reportedBy} • {o.station}
                 {fixed && o.resolvedAt && (
                   <>
                     {' '}

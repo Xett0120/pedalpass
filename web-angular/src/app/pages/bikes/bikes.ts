@@ -38,7 +38,7 @@ export class BikesPage implements OnInit {
     return this.bikes().filter(
       (b) =>
         (this.statusFilter() === 'all' || shownStatus(b) === this.statusFilter()) &&
-        (!q || `${b.id} ${b.node_id} ${b.bay} ${b.model}`.toLowerCase().includes(q)),
+        (!q || `${b.id} ${b.node_id} ${b.model}`.toLowerCase().includes(q)),
     );
   });
 
@@ -95,7 +95,7 @@ export class BikesPage implements OnInit {
     const editing = this.editing();
     this.saving.set(true);
     const request = editing
-      ? this.bikesApi.update(editing.id, { model: input.model, bay: input.bay, node_id: input.node_id, battery: input.battery })
+      ? this.bikesApi.update(editing.id, { model: input.model, node_id: input.node_id, battery: input.battery })
       : this.bikesApi.add(input);
 
     request.subscribe({

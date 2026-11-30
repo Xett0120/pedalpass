@@ -22,7 +22,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BicycleItem, RideRecord, ScreenType, UserProfile } from './src/types';
 import { isSupabaseConfigured } from './src/lib/supabase';
-import { IdentityDocs, restoreSession, signOut, submitIdentity } from './src/services/authService';
+import { completeAppGuide, IdentityDocs, restoreSession, signOut, submitIdentity } from './src/services/authService';
 import * as rideService from './src/services/rideService';
 import { colors } from './src/theme';
 import { BottomNavBar } from './src/components/BottomNavBar';
@@ -37,6 +37,11 @@ import { InspectionResult } from './src/components/InspectionSheet';
 import { VerifyEmailScreen } from './src/screens/VerifyEmailScreen';
 import { VerifyIdentityScreen } from './src/screens/VerifyIdentityScreen';
 import { IntroScreen } from './src/screens/IntroScreen';
+import { AppGuideScreen } from './src/screens/AppGuideScreen';
+import {
+  cancelRideLimitNotifications,
+  scheduleRideLimitNotifications,
+} from './src/services/rideNotificationService';
 
 /** One consistent entrance motion for every signed-in screen. */
 function AccountScreenTransition({ children }: { children: ReactNode }) {
@@ -69,7 +74,7 @@ function AccountScreenTransition({ children }: { children: ReactNode }) {
  * PedalPass — Student / Faculty mobile app (Expo).
  * Staff (security, maintenance, admin) use the web portal in ../web.
  *
- * Bikes, rides, reports and SOS alerts are stored in Supabase (src/services/rideService.ts)
+ * Bikes, rides and reports are stored in Supabase (src/services/rideService.ts)
  * and shared with the staff web portal.
  */
 export default function App() {
@@ -79,18 +84,14 @@ export default function App() {
   const [activeBike, setActiveBike] = useState<BicycleItem | null>(null);
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [rideStartedAt, setRideStartedAt] = useState<number | null>(null);
+  const [rideLimitMinutes, setRideLimitMinutes] = useState(45);
   const [rides, setRides] = useState<RideRecord[]>([]);
   const [rideDataLoading, setRideDataLoading] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null); // the signed-in user
   const [pendingEmail, setPendingEmail] = useState(''); // waiting for its 6-digit code
   const [pendingDocs, setPendingDocs] = useState<IdentityDocs | null>(null); // sign-up photos, uploaded after the code
-  const [swap, setSwap] = useState<{ rideId: string; fromBikeId: string; reason: string } | null>(null); // scanning a replacement bike
+  const [showGuide, setShowGuide] = useState(false);
   const finishIntro = useCallback(() => setShowIntro(false), []);
-
-  // Leaving the Scan screen cancels a swap that was not finished (the current ride just continues)
-  React.useEffect(() => {
-    if (screen !== 'scan') setSwap(null);
-  }, [screen]);
 
   const loggedIn = !['login', 'register', 'verify_email', 'verify_identity'].includes(screen);
 
@@ -109,7 +110,14 @@ export default function App() {
     setProfile(p);
     const approved = !p.verificationStatus || p.verificationStatus === 'approved';
     setScreen(approved ? 'home' : 'verify_identity');
-    if (approved) loadRideData(p.id);
+    if (approved) {
+      loadRideData(p.id);
+      // Migration 013 uses null only for accounts created after the guide feature was installed.
+      // undefined means the migration is not installed, so existing deployments do not show it to everyone.
+      setShowGuide(p.guideCompletedAt === null);
+    } else {
+      setShowGuide(false);
+    }
   };
 
   // Bikes, ride history, and a ride still in progress (e.g. after the app was closed mid-ride)
@@ -127,7 +135,14 @@ export default function App() {
         setActiveBike(active.bike);
         setActiveRideId(active.rideId);
         setRideStartedAt(active.startedAt);
-        setScreen('active_ride');
+        setRideLimitMinutes(active.limitMinutes);
+        scheduleRideLimitNotifications(active.rideId, active.bike.id, active.startedAt, active.limitMinutes).catch(() => {});
+      } else {
+        setActiveBike(null);
+        setActiveRideId(null);
+        setRideStartedAt(null);
+        setRideLimitMinutes(45);
+        cancelRideLimitNotifications().catch(() => {});
       }
     } catch (e) {
       Alert.alert('Could not load bikes and rides', (e as Error).message);
@@ -142,13 +157,16 @@ export default function App() {
 
   const logOut = () => {
     signOut();
+    cancelRideLimitNotifications().catch(() => {});
     setProfile(null);
     setActiveBike(null);
     setActiveRideId(null);
     setRideStartedAt(null);
+    setRideLimitMinutes(45);
     setBikes([]);
     setRides([]);
     setRideDataLoading(false);
+    setShowGuide(false);
     setScreen('login');
   };
 
@@ -171,6 +189,16 @@ export default function App() {
     signedIn(p);
   };
 
+  const finishGuide = () => {
+    setShowGuide(false);
+    setScreen('home');
+    if (profile) {
+      completeAppGuide(profile.id)
+        .then((completedAt) => setProfile((current) => (current ? { ...current, guideCompletedAt: completedAt } : current)))
+        .catch(() => {});
+    }
+  };
+
   // Android hardware back button: go Home instead of closing the app
   React.useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -190,30 +218,18 @@ export default function App() {
   const setBikeStatus = (id: string, status: BicycleItem['status']) =>
     setBikes((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
 
-  /** Called by the Scan screen once the lock opened. `ride` is the ride from start_ride (or swap_bike). */
-  const startRide = (bike: BicycleItem, ride: { rideId: string; startedAt: number }) => {
+  /** Called by the Scan screen once the lock opens and the ride has been created. */
+  const startRide = (bike: BicycleItem, ride: { rideId: string; startedAt: number; limitMinutes: number }) => {
     setActiveBike({ ...bike, status: 'in_use' });
     setActiveRideId(ride.rideId);
     setRideStartedAt(ride.startedAt);
+    setRideLimitMinutes(ride.limitMinutes);
     setBikeStatus(bike.id, 'in_use');
-    if (swap) {
-      setBikeStatus(swap.fromBikeId, 'inspection');
-      setSwap(null);
-      if (profile) rideService.fetchRideHistory(profile.id).then(setRides).catch(() => {}); // the swapped-out ride ended
-    }
-  };
-
-  /** The server swapped bikes but the new lock did not open (and that ride was cancelled): no ride now. */
-  const swapAborted = () => {
-    setActiveBike(null);
-    setActiveRideId(null);
-    setRideStartedAt(null);
-    setSwap(null);
-    if (profile) rideService.fetchRideHistory(profile.id).then(setRides).catch(() => {});
+    scheduleRideLimitNotifications(ride.rideId, bike.id, ride.startedAt, ride.limitMinutes).catch(() => {});
   };
 
   /**
-   * Ends the ride with the condition from the return checklist, then sends any problems to maintenance.
+   * Ends the ride with the rider's experience feedback, then sends reported problems to maintenance.
    * Returns false when the ride could not be closed (it stays active).
    */
   const endRide = async (inspection: InspectionResult): Promise<boolean> => {
@@ -221,7 +237,7 @@ export default function App() {
     const condition = inspection.unsafe ? 'damaged' : inspection.problems.length ? 'minor' : 'good';
     let record: RideRecord;
     try {
-      record = await rideService.endRide(activeRideId, condition);
+      record = await rideService.endRide(activeRideId, condition, inspection);
     } catch (e) {
       Alert.alert('Could not end ride', `${(e as Error).message}\nCheck your internet connection and try again.`);
       return false;
@@ -232,9 +248,11 @@ export default function App() {
     setActiveBike(null);
     setActiveRideId(null);
     setRideStartedAt(null);
+    setRideLimitMinutes(45);
+    cancelRideLimitNotifications().catch(() => {});
 
     if (inspection.problems.length > 0) {
-      // The return checklist is the rider's only way to report, so offer a retry if sending fails
+      // Experience feedback is the rider's way to report a problem, so offer a retry if sending fails.
       const send = async () => {
         try {
           const ticket = await rideService.reportInspection(profile, bike, 'return', inspection, false);
@@ -250,12 +268,6 @@ export default function App() {
     }
     refreshBikes(); // the database may hold the bike back for an open ticket even after a good return
     return true;
-  };
-
-  /** Throws if the alert could not be saved, so the screen can tell the rider to call instead. */
-  const sendSos = async () => {
-    if (!profile || !activeBike) throw new Error('No active ride.');
-    await rideService.sendSos(profile.id, activeBike.id);
   };
 
   return (
@@ -283,7 +295,7 @@ export default function App() {
               <>
                 <AccountScreenTransition key={screen}>
                     {screen === 'home' && (
-                      <HomeScreen user={profile} bikes={bikes} rides={rides} loading={rideDataLoading} onNavigate={setScreen} activeBike={activeBike} />
+                      <HomeScreen user={profile} rides={rides} loading={rideDataLoading} onNavigate={setScreen} activeBike={activeBike} />
                     )}
                     {screen === 'scan' && (
                       <ScanScreen
@@ -293,22 +305,16 @@ export default function App() {
                         onNavigate={setScreen}
                         onStartRide={startRide}
                         onBikesChanged={refreshBikes}
-                        swap={swap}
-                        onSwapAborted={swapAborted}
+                        guideActive={showGuide}
                       />
                     )}
                     {screen === 'active_ride' && (
                       <ActiveRideScreen
                         bike={activeBike}
                         startedAt={rideStartedAt}
+                        rideLimitMinutes={rideLimitMinutes}
                         onNavigate={setScreen}
                         onEndRide={endRide}
-                        onSos={sendSos}
-                        onSwap={(reason) => {
-                          if (!activeRideId || !activeBike) return;
-                          setSwap({ rideId: activeRideId, fromBikeId: activeBike.id, reason });
-                          setScreen('scan');
-                        }}
                       />
                     )}
                     {screen === 'ride_history' && (
@@ -326,11 +332,13 @@ export default function App() {
                         rides={rides}
                         hasActiveRide={!!activeBike}
                         onNavigate={setScreen}
+                        onShowGuide={() => setShowGuide(true)}
                         onLogout={logOut}
                       />
                     )}
                 </AccountScreenTransition>
                 <BottomNavBar current={screen} onNavigate={setScreen} />
+                {showGuide && <AppGuideScreen name={profile.name} onNavigate={setScreen} onComplete={finishGuide} />}
               </>
             )}
           </>

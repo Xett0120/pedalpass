@@ -201,7 +201,7 @@ const headerNotifications = [
     id: 'station',
     icon: 'pedal_bike',
     title: 'Bikes are ready',
-    message: 'Bicycles are available now at the Covered Court Hub.',
+    message: 'Bicycles are available now at Elida Covered Court.',
     time: 'Now',
     color: colors.primary,
     bg: colors.secondaryContainer,

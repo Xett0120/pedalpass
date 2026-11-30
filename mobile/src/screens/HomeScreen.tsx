@@ -4,11 +4,10 @@ import { BicycleItem, RideRecord, ScreenType, UserProfile } from '../types';
 import { colors, radius, shadow } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button, Card, Divider, KeyValue, RiderInfoHeader, Row, Screen, Sheet, T } from '../components/ui';
-import { isReady } from '../services/rideService';
+import { GuideTarget } from '../components/GuideTarget';
 
 type Props = {
   user: UserProfile;
-  bikes: BicycleItem[];
   rides: RideRecord[];
   loading: boolean;
   onNavigate: (screen: ScreenType) => void;
@@ -16,18 +15,17 @@ type Props = {
 };
 
 // The only PedalPass station (see supabase/migrations/006_covered_court_station.sql)
-const STATION = 'Covered Court Hub';
+const STATION = 'Elida Covered Court';
 
-export function HomeScreen({ user, bikes, rides, loading, onNavigate, activeBike }: Props) {
+export function HomeScreen({ user, rides, loading, onNavigate, activeBike }: Props) {
   const [receipt, setReceipt] = useState<RideRecord | null>(null);
-  const ready = bikes.filter(isReady);
 
   return (
     <Screen
       header={<RiderInfoHeader name={user.name} memberType={user.memberType} avatarUrl={user.avatarUrl} />}
     >
       {loading ? (
-        <HomeSkeleton />
+        <GuideTarget id="home-bike" radius={radius.lg}><HomeSkeleton /></GuideTarget>
       ) : (
         <>
       {/* Station availability, shown as information rather than a map link. */}
@@ -39,53 +37,33 @@ export function HomeScreen({ user, bikes, rides, loading, onNavigate, activeBike
           <Text style={styles.stationEyebrow}>BIKE STATION</Text>
           <Text style={styles.stationName}>{STATION}</Text>
         </View>
-        <View style={[styles.availabilityPill, ready.length === 0 && styles.availabilityPillEmpty]}>
-          <View style={[styles.availabilityDot, ready.length === 0 && styles.availabilityDotEmpty]} />
-          <Text style={[styles.availabilityText, ready.length === 0 && styles.availabilityTextEmpty]}>
-            {ready.length} ready
-          </Text>
+        <View style={styles.stationPill}>
+          <Icon name="location_on" size={13} color={colors.primary} />
+          <Text style={styles.stationPillText}>Home station</Text>
         </View>
       </View>
 
-      {/* Ride in progress */}
-      {activeBike && (
-        <Card style={styles.riding}>
-          <View style={styles.ridingIcon}>
-            <Icon name="pedal_bike" size={24} color={colors.onGold} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T variant="h3" style={{ color: '#fff' }}>
-              Riding {activeBike.id}
-            </T>
-            <T variant="tiny" style={{ color: colors.onPrimaryContainer }}>
-              Return it to {STATION} when you're done
-            </T>
-          </View>
-          <Button label="Open" small variant="accent" onPress={() => onNavigate('active_ride')} />
-        </Card>
-      )}
+      <View style={{ marginTop: 4 }}>
+        <Text style={styles.sectionEyebrow}>{activeBike ? 'RIDE IN PROGRESS' : 'READY TO RIDE'}</Text>
+        <Text style={styles.sectionTitle}>{activeBike ? 'Your current bike' : 'Scan a bike to get started'}</Text>
+      </View>
 
-      {/* Bikes ready to ride */}
-      <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
-        <View>
-          <Text style={styles.sectionEyebrow}>AVAILABLE NOW</Text>
-          <Text style={styles.sectionTitle}>Bikes ready to ride</Text>
-        </View>
-        <View style={styles.countPill}>
-          <Text style={styles.countText}>{ready.length}</Text>
-        </View>
-      </Row>
-      {ready.length === 0 && (
-        <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
-          <Icon name="pedal_bike" size={36} color={colors.outline} />
-          <T variant="small" style={{ color: colors.onSurfaceVariant, textAlign: 'center' }}>
-            No bikes are ready right now. Please check again soon.
-          </T>
-        </Card>
+      {activeBike ? (
+        <CurrentBikeCard bike={activeBike} onOpen={() => onNavigate('active_ride')} />
+      ) : (
+          <Card style={styles.emptyBikeCard}>
+            <GuideTarget id="home-bike" style={styles.emptyBikeGuideTarget} radius={radius.md}>
+            <View style={styles.emptyBikeIcon}>
+              <Icon name="qr_code_scanner" size={34} color={colors.primary} />
+            </View>
+            <T variant="h3">No bike currently in use</T>
+            <T variant="small" style={styles.emptyBikeCopy}>
+              Scan the QR code on a PedalPass bike at {STATION}. Your current bike will appear here until the ride is ended.
+            </T>
+            </GuideTarget>
+            <Button label="Scan Bicycle QR" icon="qr_code_scanner" onPress={() => onNavigate('scan')} />
+          </Card>
       )}
-      {ready.slice(0, 3).map((b) => (
-        <BikeCard key={b.id} bike={b} onScan={() => onNavigate('scan')} disabled={!!activeBike} />
-      ))}
 
       {/* Recent rides */}
       <Card style={styles.recentCard}>
@@ -99,7 +77,7 @@ export function HomeScreen({ user, bikes, rides, loading, onNavigate, activeBike
         </Row>
         {rides.length === 0 && (
           <T variant="small" style={{ color: colors.onSurfaceVariant }}>
-            No rides yet — scan a bike at the Covered Court to start.
+            No rides yet — scan a bike at Elida Covered Court to start.
           </T>
         )}
         {rides.slice(0, 2).map((r) => (
@@ -200,10 +178,11 @@ function HomeSkeleton() {
   );
 }
 
-/** A ready bike: who/what on top, a big picture, then where it is and the Scan button. */
-function BikeCard({ bike, onScan, disabled }: { bike: BicycleItem; onScan: () => void; disabled: boolean }) {
+/** The one bicycle attached to the rider's active, server-persisted ride. */
+function CurrentBikeCard({ bike, onOpen }: { bike: BicycleItem; onOpen: () => void }) {
   return (
-    <Card style={styles.bikeCard}>
+    <Card style={styles.currentBikeCard}>
+      <GuideTarget id="home-bike" radius={radius.md}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Row gap={10}>
           <View style={styles.bikeAvatar}>
@@ -211,15 +190,15 @@ function BikeCard({ bike, onScan, disabled }: { bike: BicycleItem; onScan: () =>
           </View>
           <View>
             <T variant="h3">{bike.id}</T>
-            <T variant="tiny">{bike.battery}% lock battery</T>
+            <T variant="tiny">Current bicycle</T>
           </View>
         </Row>
-        <View style={styles.valuePill}>
-          <T variant="small" style={{ fontWeight: '800' }}>
-            {bike.bay}
-          </T>
+        <View style={styles.activePill}>
+          <View style={styles.activeDot} />
+          <T variant="tiny" style={styles.activePillText}>ACTIVE</T>
         </View>
       </Row>
+      </GuideTarget>
       <View style={styles.hero}>
         {bike.imageUrl ? (
           <Image source={{ uri: bike.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
@@ -227,18 +206,16 @@ function BikeCard({ bike, onScan, disabled }: { bike: BicycleItem; onScan: () =>
           <Icon name="pedal_bike" size={110} color={colors.primary} />
         )}
       </View>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1 }}>
-          <T variant="small" style={{ fontWeight: '800' }} numberOfLines={1}>
-            {bike.model}
-          </T>
-          <Row gap={4}>
-            <Icon name="location_on" size={13} color={colors.onSurfaceVariant} />
-            <T variant="tiny">{bike.station}</T>
-          </Row>
-        </View>
-        <Button label="Scan to Ride" small variant="accent" onPress={onScan} disabled={disabled} />
-      </Row>
+      <View style={styles.currentBikeDetails}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T variant="small" style={{ fontWeight: '800', flex: 1 }} numberOfLines={1}>{bike.model}</T>
+        </Row>
+        <Row gap={4}>
+          <Icon name="location_on" size={14} color={colors.onSurfaceVariant} />
+          <T variant="tiny">Return to {bike.station}</T>
+        </Row>
+      </View>
+      <Button label="Open Bike Controls" icon="pedal_bike" variant="accent" onPress={onOpen} />
     </Card>
   );
 }
@@ -260,20 +237,14 @@ const styles = StyleSheet.create({
   stationIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryFill },
   stationEyebrow: { color: colors.onSurfaceVariant, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
   stationName: { color: colors.onSurface, fontSize: 14, fontWeight: '900', marginTop: 2 },
-  availabilityPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.full, backgroundColor: colors.successContainer },
-  availabilityPillEmpty: { backgroundColor: colors.surfaceContainer },
-  availabilityDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
-  availabilityDotEmpty: { backgroundColor: colors.outline },
-  availabilityText: { color: colors.success, fontSize: 10, fontWeight: '900' },
-  availabilityTextEmpty: { color: colors.onSurfaceVariant },
+  stationPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.full, backgroundColor: colors.secondaryContainer },
+  stationPillText: { color: colors.primary, fontSize: 10, fontWeight: '900' },
   sectionEyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.9 },
   sectionTitle: { color: colors.onSurface, fontSize: 17, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
-  countPill: { minWidth: 34, height: 34, paddingHorizontal: 10, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryContainer },
-  countText: { color: colors.primary, fontSize: 13, fontWeight: '900' },
-  riding: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 20, backgroundColor: colors.primaryFill },
-  ridingIcon: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
   bikeAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.secondaryContainer, alignItems: 'center', justifyContent: 'center' },
-  valuePill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.full, backgroundColor: colors.surfaceContainer },
+  activePill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radius.full, backgroundColor: colors.successContainer },
+  activeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
+  activePillText: { color: colors.success, fontWeight: '900', letterSpacing: 0.5 },
   hero: {
     height: 150,
     borderRadius: radius.md,
@@ -282,7 +253,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  bikeCard: { gap: 16, borderWidth: 1, borderColor: colors.outlineVariant },
+  currentBikeCard: { gap: 16, borderWidth: 1, borderColor: colors.primary, overflow: 'hidden' },
+  currentBikeDetails: { gap: 5 },
+  emptyBikeCard: { alignItems: 'center', gap: 10, paddingVertical: 24, borderWidth: 1, borderColor: colors.outlineVariant },
+  emptyBikeGuideTarget: { alignItems: 'center', gap: 10 },
+  emptyBikeIcon: { width: 64, height: 64, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryContainer },
+  emptyBikeCopy: { color: colors.onSurfaceVariant, textAlign: 'center', marginBottom: 4 },
   recentCard: { gap: 16, borderWidth: 1, borderColor: colors.outlineVariant },
   skeletonWrap: { gap: 20 },
   skeletonStation: {

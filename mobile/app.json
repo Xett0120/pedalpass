@@ -38,7 +38,8 @@
           "cameraPermission": "PedalPass uses the camera to photograph your school ID, COR and a selfie for identity verification.",
           "photosPermission": "PedalPass lets you choose a photo of your school ID or COR for identity verification."
         }
-      ]
+      ],
+      "expo-notifications"
     ]
   }
 }

@@ -34,7 +34,6 @@ export class BikeForm implements OnInit {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     id: ['', [Validators.required, Validators.pattern(BIKE_CODE)]],
     node_id: ['', Validators.required],
-    bay: ['', Validators.required],
     model: ['DYCI Campus Cruiser', Validators.required],
     battery: [100, [Validators.required, Validators.min(0), Validators.max(100)]],
   });
@@ -47,7 +46,7 @@ export class BikeForm implements OnInit {
       this.form.controls.id.disable();
     } else {
       const n = this.suggestedCode().slice(3);
-      this.form.patchValue({ id: this.suggestedCode(), node_id: `PP-LOCK-${n}`, bay: `Bay ${n.slice(1)}` });
+      this.form.patchValue({ id: this.suggestedCode(), node_id: `PP-LOCK-${n}` });
       this.form.controls.id.addValidators(uniqueCode(this.takenCodes()));
     }
   }
@@ -66,7 +65,6 @@ export class BikeForm implements OnInit {
     this.saved.emit({
       id: v.id.trim().toUpperCase(),
       node_id: v.node_id.trim().toUpperCase(),
-      bay: v.bay.trim(),
       model: v.model.trim(),
       battery: Number(v.battery),
     });

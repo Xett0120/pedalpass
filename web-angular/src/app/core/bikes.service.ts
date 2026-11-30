@@ -4,9 +4,9 @@ import { Bike, BikeQr, Report, Ride } from './models';
 import { SupabaseApi } from './supabase-api.service';
 
 /** New or edited bike details an admin can type in. Status is never typed: the database sets it. */
-export type BikeInput = Pick<Bike, 'id' | 'model' | 'bay' | 'node_id' | 'battery'>;
+export type BikeInput = Pick<Bike, 'id' | 'model' | 'node_id' | 'battery'>;
 
-export const STATION = 'Covered Court Hub'; // the only station (migration 006)
+export const STATION = 'Elida Covered Court'; // the only station
 
 /** Bike records: list, add, edit, remove, and each bike's QR code and history. */
 @Injectable({ providedIn: 'root' })
@@ -23,7 +23,7 @@ export class BikesService {
   }
 
   add(input: BikeInput): Observable<Bike> {
-    return this.api.insert<Bike>('bikes', { ...input, station: STATION, status: 'available' });
+    return this.api.insert<Bike>('bikes', { ...input, station: STATION, bay: 'N/A', status: 'available' });
   }
 
   update(id: string, changes: Partial<BikeInput>): Observable<Bike> {

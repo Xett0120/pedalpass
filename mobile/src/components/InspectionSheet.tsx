@@ -4,13 +4,7 @@ import { colors } from '../theme';
 import { Icon } from './Icon';
 import { Button, Chip, Field, Row, Sheet, T } from './ui';
 
-/** What the rider checks before borrowing and before returning a bike. */
-const PARTS = [
-  { name: 'Brakes', hint: 'Both levers stop the wheels firmly' },
-  { name: 'Tires', hint: 'Not flat, no cuts or bulges' },
-  { name: 'Chain', hint: 'On the gears, not loose or rusty' },
-  { name: 'Overall condition', hint: 'Frame, seat, handlebar, lights' },
-] as const;
+const PROBLEM_OPTIONS = ['Brakes', 'Tires', 'Chain', 'Seat / handlebar', 'Smart lock', 'Other'] as const;
 
 export type InspectionMode = 'borrow' | 'return';
 
@@ -20,99 +14,105 @@ export type InspectionResult = {
   unsafe: boolean;
 };
 
-/** "Pre-ride check: Brakes, Tires — front brake squeaks" (the work order's issue title). */
+/** Converts ride feedback into the maintenance ticket title. */
 export function describeInspection(mode: InspectionMode, r: InspectionResult): string {
-  const when = mode === 'borrow' ? 'Pre-ride check' : 'Return check';
+  const when = mode === 'borrow' ? 'Bike problem' : 'Ride feedback';
   const note = r.note.trim() ? ` — ${r.note.trim()}` : '';
-  return `${when}: ${r.problems.join(', ')}${r.unsafe ? ' (unsafe to ride)' : ''}${note}`;
+  return `${when}: ${r.problems.join(', ')}${r.unsafe ? ' (may be unsafe)' : ''}${note}`;
 }
 
 type Props = {
   visible: boolean;
-  mode: InspectionMode;
   bikeId: string;
   busy?: boolean;
   onClose: () => void;
-  /** Borrow: `ride` false means the rider wants another bike. Return: `ride` is always false. */
-  onDone: (result: InspectionResult, ride: boolean) => void;
+  onDone: (result: InspectionResult) => void;
 };
 
-export function InspectionSheet({ visible, mode, bikeId, busy, onClose, onDone }: Props) {
-  const [answers, setAnswers] = useState<Record<string, 'ok' | 'problem'>>({});
+export function RideExperienceSheet({ visible, bikeId, busy, onClose, onDone }: Props) {
+  const [experience, setExperience] = useState<'good' | 'problem' | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [unsafe, setUnsafe] = useState(false);
 
-  // Start every inspection fresh
+  // Start every feedback form fresh.
   useEffect(() => {
     if (!visible) return;
-    setAnswers({});
+    setExperience(null);
+    setProblems([]);
     setNote('');
     setUnsafe(false);
   }, [visible]);
 
-  const problems = PARTS.filter((p) => answers[p.name] === 'problem').map((p) => p.name);
-  const allAnswered = PARTS.every((p) => answers[p.name]);
-  const result: InspectionResult = { problems, note, unsafe: problems.length > 0 && unsafe };
-  const set = (part: string, v: 'ok' | 'problem') => setAnswers((a) => ({ ...a, [part]: v }));
+  const result: InspectionResult = {
+    problems: experience === 'problem' ? problems : [],
+    note: experience === 'problem' ? note : '',
+    unsafe: experience === 'problem' && problems.length > 0 && unsafe,
+  };
+  const canSubmit = experience === 'good' || (experience === 'problem' && problems.length > 0);
+  const toggleProblem = (problem: string) =>
+    setProblems((current) => (current.includes(problem) ? current.filter((item) => item !== problem) : [...current, problem]));
 
   return (
     <Sheet visible={visible} onClose={busy ? () => {} : onClose}>
       <Row gap={8}>
-        <Icon name="fact_check" size={24} color={colors.primary} />
+        <Icon name="sentiment_satisfied" size={26} color={colors.primary} />
         <View style={{ flex: 1 }}>
-          <T variant="h3">{mode === 'borrow' ? 'Inspect before you ride' : 'Check the bike before returning'}</T>
+          <T variant="h3">How was your experience using this bike?</T>
           <T variant="tiny">
-            {mode === 'borrow'
-              ? `Look over ${bikeId} now. Problems you report here are not blamed on you.`
-              : `Tell us about anything that went wrong with ${bikeId} during your ride.`}
+            Tell us if you encountered any problems while using {bikeId}.
           </T>
         </View>
       </Row>
 
-      {PARTS.map((p) => (
-        <Row key={p.name} gap={8} style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <T variant="small" style={{ fontWeight: '800' }}>
-              {p.name}
-            </T>
-            <T variant="tiny">{p.hint}</T>
-          </View>
-          <Chip label="OK" selected={answers[p.name] === 'ok'} activeColor={colors.success} onPress={() => set(p.name, 'ok')} />
-          <Chip
-            label="Problem"
-            selected={answers[p.name] === 'problem'}
-            activeColor={colors.error}
-            onPress={() => set(p.name, 'problem')}
-          />
-        </Row>
-      ))}
-
-      {problems.length > 0 && (
-        <>
-          <Field value={note} onChangeText={setNote} placeholder="What is wrong? (optional)" icon="edit_note" autoCapitalize="sentences" />
-          <Chip label="Unsafe to ride" icon="dangerous" selected={unsafe} activeColor={colors.error} onPress={() => setUnsafe(!unsafe)} />
-        </>
-      )}
-
-      {!allAnswered ? (
-        <Button label="Check all 4 parts to continue" disabled />
-      ) : mode === 'return' ? (
-        <Button
-          label={problems.length ? 'Report & End Ride' : 'Looks good — End Ride'}
-          icon="lock"
-          loading={busy}
-          onPress={() => onDone(result, false)}
+      <T variant="label">Did you encounter any problems?</T>
+      <Row gap={8} style={{ flexWrap: 'wrap' }}>
+        <Chip
+          label="No problems"
+          icon="thumb_up"
+          selected={experience === 'good'}
+          activeColor={colors.success}
+          onPress={() => {
+            setExperience('good');
+            setProblems([]);
+            setUnsafe(false);
+          }}
         />
-      ) : problems.length === 0 ? (
-        <Button label="Looks good — Unlock" icon="lock_open" loading={busy} onPress={() => onDone(result, true)} />
-      ) : (
+        <Chip
+          label="Yes, I had a problem"
+          icon="report_problem"
+          selected={experience === 'problem'}
+          activeColor={colors.error}
+          onPress={() => setExperience('problem')}
+        />
+      </Row>
+
+      {experience === 'problem' && (
         <>
-          <Button label="Report & Choose Another Bike" icon="swap_horiz" loading={busy} onPress={() => onDone(result, false)} />
-          {!result.unsafe && (
-            <Button label="Report & Ride Anyway" variant="outline" disabled={busy} onPress={() => onDone(result, true)} />
-          )}
+          <T variant="label">What problem did you encounter?</T>
+          <Row gap={8} style={{ flexWrap: 'wrap' }}>
+            {PROBLEM_OPTIONS.map((problem) => (
+              <Chip
+                key={problem}
+                label={problem}
+                selected={problems.includes(problem)}
+                activeColor={colors.error}
+                onPress={() => toggleProblem(problem)}
+              />
+            ))}
+          </Row>
+          <Field value={note} onChangeText={setNote} placeholder="Tell us what happened (optional)" icon="edit_note" autoCapitalize="sentences" />
+          <Chip label="The bike may be unsafe" icon="dangerous" selected={unsafe} activeColor={colors.error} onPress={() => setUnsafe(!unsafe)} />
         </>
       )}
+
+      <Button
+        label={experience === 'problem' ? 'Submit Feedback & End Ride' : 'End Ride'}
+        icon="lock"
+        loading={busy}
+        disabled={!canSubmit}
+        onPress={() => onDone(result)}
+      />
       <Button label="Cancel" variant="ghost" disabled={busy} onPress={onClose} />
     </Sheet>
   );

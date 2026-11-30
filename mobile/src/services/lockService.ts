@@ -20,6 +20,7 @@ export type UnlockResult =
 
 /** `code` is the secret part start_ride checks; null for old QR codes that only contain the bike ID. */
 export type BikeQr = { bikeId: string; code: string | null };
+export type LockLightState = 'go' | 'stop' | 'locked';
 
 /**
  * Parse the text inside a bike QR code: "PEDALPASS:BP-001:<code>", printed from the admin portal's
@@ -131,6 +132,16 @@ export async function resumeRideBike(bike: BicycleItem): Promise<{ ok: boolean; 
     ok: true,
     message: data?.message || 'GREEN LED ON: Smart lock opened. Resume riding!',
   };
+}
+
+/** Reads the ESP32's persisted state so the mobile light stays correct after the app is reopened. */
+export async function getLockLightState(bike: BicycleItem): Promise<LockLightState | null> {
+  const data = await callLockEndpoint('/api/status');
+  if (!data || (data.bike_id && data.bike_id !== bike.id)) return null;
+  if (data.state === 'IN_USE_RIDING') return 'go';
+  if (data.state === 'IN_USE_TEMP_LOCKED') return 'stop';
+  if (data.state === 'AVAILABLE' || data.state === 'RETURNED' || data.physically_locked === true) return 'locked';
+  return null;
 }
 
 /**

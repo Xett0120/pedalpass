@@ -25,7 +25,6 @@ async function load() {
   const [bikes, orders] = await Promise.all([fetchBikes(), fetchWorkOrders()]);
   return { bikes, orders };
 }
-
 type Props = {
   onOpenReports: (bikeId: string) => void;
   onBikeHistory: (bikeId: string) => void;
@@ -69,7 +68,6 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
       rows.map((r) => ({
         Bike: r.bike.id,
         Status: BIKE_STATUS_LABEL[shownStatus(r.bike)],
-        'Lock battery %': r.bike.battery,
         'Open reports': r.reports.length,
         Problems: r.reports.map((o) => `${o.id} (${o.priority}): ${o.issueTitle}`).join(' | '),
         'Waiting since': r.since ? formatTime(new Date(r.since).toISOString()) : '',
@@ -82,7 +80,7 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
         <Stat icon="build" tone="text-primary-light" label="Bikes needing maintenance" value={rows.length} />
         <Stat icon="block" tone="text-error" label="Out of service now" value={onHold} note="Under inspection or maintenance" />
         <Stat icon="list_alt" tone="text-tertiary" label="Open reports" value={open.length} />
-        <Stat icon="battery_alert" tone="text-tertiary" label={`Lock battery under ${CHARGE_SOON}%`} value={data.bikes.filter((b) => b.battery < CHARGE_SOON).length} />
+        <Stat icon="battery_alert" tone="text-tertiary" label="Low lock battery" value={data.bikes.filter((b) => b.battery < CHARGE_SOON).length} />
       </section>
 
       <div className="flex items-center justify-between">
@@ -108,7 +106,6 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
                   <th className="text-left font-semibold px-4 py-3">Bike</th>
                   <th className="text-left font-semibold px-4 py-3">Status</th>
                   <th className="text-left font-semibold px-4 py-3">What needs fixing</th>
-                  <th className="text-left font-semibold px-4 py-3">Lock battery</th>
                   <th className="text-left font-semibold px-4 py-3">Waiting since</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -120,7 +117,6 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
                       <button onClick={() => onBikeHistory(bike.id)} className="font-mono font-bold text-primary-light hover:underline">
                         {bike.id}
                       </button>
-                      <p className="text-xs text-on-surface-variant">{bike.bay}</p>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS_TONE[shownStatus(bike)] ?? 'bg-success-container text-on-success-container'}`}>
@@ -145,9 +141,6 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
                         </div>
                       ))}
                     </td>
-                    <td className="px-4 py-3">
-                      <Battery pct={bike.battery} />
-                    </td>
                     <td className="px-4 py-3 text-xs text-on-surface-variant whitespace-nowrap">{since ? formatTime(new Date(since).toISOString()) : '—'}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {reports.length > 0 ? (
@@ -167,19 +160,6 @@ export function MaintenanceListScreen({ onOpenReports, onBikeHistory }: Props) {
           </div>
         </section>
       )}
-    </div>
-  );
-}
-
-/** Lock battery bar: red at 20% or lower (Unavailable), amber under 30%, green otherwise. */
-export function Battery({ pct }: { pct: number }) {
-  const color = isLowBattery({ battery: pct }) ? 'bg-error' : pct < CHARGE_SOON ? 'bg-tertiary' : 'bg-success';
-  return (
-    <div className="flex items-center gap-2 min-w-[110px]">
-      <div className="flex-1 h-2 rounded-full bg-surface-container overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
-      </div>
-      <span className="text-xs font-semibold w-9 text-right">{pct}%</span>
     </div>
   );
 }

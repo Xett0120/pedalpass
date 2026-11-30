@@ -1,5 +1,5 @@
 /**
- * Bikes, rides, issue reports and SOS alerts in Supabase.
+ * Bikes, rides and issue reports in Supabase.
  *
  * Writes that touch two tables go through database functions (supabase/schema.sql and
  * migrations/003_unlock_tokens.sql), so the server decides who may ride which bike.
@@ -36,9 +36,14 @@ type RideRow = {
   distance_km: number | null;
   status: 'active' | RideRecord['status'];
   note: string | null;
+  limit_minutes: number;
+  experience: 'no_problems' | 'problem' | null;
+  feedback_problems: string[] | null;
+  feedback_note: string | null;
+  feedback_unsafe: boolean | null;
 };
 
-export type ActiveRide = { rideId: string; bike: BicycleItem; startedAt: number };
+export type ActiveRide = { rideId: string; bike: BicycleItem; startedAt: number; limitMinutes: number };
 
 const toBike = (row: BikeRow): BicycleItem => ({
   id: row.id,
@@ -71,6 +76,10 @@ const toRide = (row: RideRow): RideRecord => ({
   distanceKm: Number(row.distance_km ?? 0),
   status: row.status === 'active' ? 'Completed' : row.status,
   note: row.note ?? undefined,
+  experience: row.experience ?? undefined,
+  feedbackProblems: row.feedback_problems ?? [],
+  feedbackNote: row.feedback_note ?? undefined,
+  feedbackUnsafe: Boolean(row.feedback_unsafe),
 });
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -94,7 +103,9 @@ export async function fetchActiveRide(userId: string): Promise<ActiveRide | null
   const row = check<(RideRow & { bikes: BikeRow }) | null>(
     await supabase.from('rides').select('*, bikes(*)').eq('user_id', userId).eq('status', 'active').maybeSingle(),
   );
-  return row ? { rideId: row.id, bike: toBike(row.bikes), startedAt: Date.parse(row.started_at) } : null;
+  return row
+    ? { rideId: row.id, bike: toBike(row.bikes), startedAt: Date.parse(row.started_at), limitMinutes: row.limit_minutes ?? 45 }
+    : null;
 }
 
 export async function fetchRideHistory(userId: string): Promise<RideRecord[]> {
@@ -120,25 +131,9 @@ export const isReady = (b: BicycleItem) => b.status === 'available' && !isLowBat
  * Server checks the QR code is the bike's current one, the rider is approved and has no other ride,
  * and the bike is available with enough lock battery, then starts the ride.
  */
-export async function startRide(bikeId: string, qrCode: string): Promise<{ rideId: string; startedAt: number }> {
+export async function startRide(bikeId: string, qrCode: string): Promise<{ rideId: string; startedAt: number; limitMinutes: number }> {
   const row = check<RideRow>(await supabase.rpc('start_ride', { p_bike_id: bikeId, p_qr_token: qrCode }));
-  return { rideId: row.id, startedAt: Date.parse(row.started_at) };
-}
-
-/**
- * Swap during a ride: the server ends the current ride, files a ticket for the old bike (it goes Under
- * Inspection) and starts the new bike — all or nothing. Returns the new ride.
- */
-export async function swapBike(
-  rideId: string,
-  newBikeId: string,
-  qrCode: string,
-  reason: string,
-): Promise<{ rideId: string; startedAt: number }> {
-  const row = check<RideRow>(
-    await supabase.rpc('swap_bike', { p_ride_id: rideId, p_new_bike_id: newBikeId, p_qr_token: qrCode, p_reason: reason }),
-  );
-  return { rideId: row.id, startedAt: Date.parse(row.started_at) };
+  return { rideId: row.id, startedAt: Date.parse(row.started_at), limitMinutes: row.limit_minutes ?? 45 };
 }
 
 /** A 60-second token signed with the lock's own key, valid only for this active ride. */
@@ -151,8 +146,22 @@ export async function cancelRide(rideId: string): Promise<void> {
   check(await supabase.rpc('cancel_ride', { p_ride_id: rideId }));
 }
 
-export async function endRide(rideId: string, condition: 'good' | 'minor' | 'damaged'): Promise<RideRecord> {
-  return toRide(check<RideRow>(await supabase.rpc('end_ride', { p_ride_id: rideId, p_condition: condition })));
+export async function endRide(
+  rideId: string,
+  condition: 'good' | 'minor' | 'damaged',
+  feedback: InspectionResult,
+): Promise<RideRecord> {
+  return toRide(
+    check<RideRow>(
+      await supabase.rpc('end_ride_with_feedback', {
+        p_ride_id: rideId,
+        p_condition: condition,
+        p_feedback_problems: feedback.problems,
+        p_feedback_note: feedback.note.trim() || null,
+        p_feedback_unsafe: feedback.unsafe,
+      }),
+    ),
+  );
 }
 
 export type IssueReport = {
@@ -204,7 +213,7 @@ export async function submitIssue(r: IssueReport): Promise<WorkOrderItem> {
 export const reporterLabel = (user: UserProfile) => `${user.name} (${user.memberType === 'faculty' ? 'Faculty' : 'Student'})`;
 
 /**
- * Sends the problems from a borrow/return checklist to maintenance.
+ * Sends a problem reported through ride feedback to maintenance.
  * Unsafe → P1 (takes the bike out of service if the rider just rode it), reported before
  * choosing another bike → P2, minor → P3.
  */
@@ -223,11 +232,4 @@ export async function reportInspection(
     priority,
     issueTitle: describeInspection(mode, result),
   });
-}
-
-/** Raises an SOS for campus security (shown on the staff web portal). */
-export async function sendSos(userId: string, bikeId: string): Promise<void> {
-  check(
-    await supabase.from('alerts').insert({ type: 'sos', user_id: userId, bike_id: bikeId, message: `SOS during ride on ${bikeId}` }),
-  );
 }

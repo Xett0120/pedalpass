@@ -143,7 +143,7 @@ export function BikeHistoryScreen({
           <>
             <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${STATUS_TONE[shownStatus(bike)]}`}>{BIKE_STATUS_LABEL[shownStatus(bike)]}</span>
             <span className="text-xs text-on-surface-variant">
-              {bike.model} • {bike.station} ({bike.bay}) • lock battery {bike.battery}%
+              {bike.model} • {bike.station}
             </span>
           </>
         )}

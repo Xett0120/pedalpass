@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenType } from '../types';
 import { colors, shadow } from '../theme';
 import { Icon } from './Icon';
+import { GuideTarget } from './GuideTarget';
 
 type Props = {
   current: ScreenType;
@@ -31,18 +32,20 @@ export function BottomNavBar({ current, onNavigate }: Props) {
 
   return (
     <View style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]} pointerEvents="box-none">
-      <View style={styles.bar}>
+      <GuideTarget id="main-nav" style={styles.bar} radius={999}>
         <Tab icon="home" label="Home" screen="home" />
-        <Pressable
-          onPress={() => onNavigate('scan')}
-          style={[styles.scan, current === 'scan' && { backgroundColor: colors.ink }]}
-          accessibilityRole="button"
-          accessibilityLabel="Scan QR code to ride"
-        >
-          <Icon name="qr_code_scanner" size={26} color={current === 'scan' ? '#fff' : colors.onGold} />
-        </Pressable>
+        <GuideTarget id="main-nav-scan" radius={18}>
+          <Pressable
+            onPress={() => onNavigate('scan')}
+            style={[styles.scan, current === 'scan' && { backgroundColor: colors.ink }]}
+            accessibilityRole="button"
+            accessibilityLabel="Scan QR code to ride"
+          >
+            <Icon name="qr_code_scanner" size={26} color={current === 'scan' ? '#fff' : colors.onGold} />
+          </Pressable>
+        </GuideTarget>
         <Tab icon="person" label="Profile" screen="profile" />
-      </View>
+      </GuideTarget>
     </View>
   );
 }
