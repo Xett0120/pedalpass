@@ -86,8 +86,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
         </div>
 
         <div className="landing-hero__visual landing-entrance landing-entrance--visual" aria-label="PedalPass campus rider illustration">
-          <div className="landing-orbit landing-orbit--outer" />
-          <div className="landing-orbit landing-orbit--inner" />
           <div className="landing-route">
             <span className="landing-route__pin landing-route__pin--start"><span className="material-symbols-outlined">school</span></span>
             <span className="landing-route__line" />

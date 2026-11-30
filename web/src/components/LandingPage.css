@@ -88,10 +88,6 @@ html:has(.landing-page) { scroll-behavior: smooth; }
 .landing-hero__trust .material-symbols-outlined { color: #f5b82e; font-size: 17px; }
 
 .landing-hero__visual { position: relative; z-index: 1; min-height: 570px; }
-.landing-orbit { position: absolute; top: 50%; left: 50%; border: 1px solid rgba(127, 156, 243, 0.16); border-radius: 50%; transform: translate(-50%, -50%); }
-.landing-orbit--outer { width: 560px; height: 560px; animation: landing-orbit 28s linear infinite; }
-.landing-orbit--outer::before, .landing-orbit--inner::before { position: absolute; top: 50%; left: -5px; width: 10px; height: 10px; border-radius: 50%; background: #f5b82e; box-shadow: 0 0 20px rgba(245, 184, 46, 0.8); content: ''; }
-.landing-orbit--inner { width: 420px; height: 420px; border-color: rgba(245, 184, 46, 0.12); animation: landing-orbit-reverse 22s linear infinite; }
 
 .landing-route { position: absolute; top: 46%; left: 50%; width: min(540px, 94%); height: 200px; transform: translate(-50%, -50%) rotate(-12deg); }
 .landing-route__line { position: absolute; top: 50%; left: 11%; width: 78%; height: 2px; overflow: hidden; background: repeating-linear-gradient(90deg, rgba(127, 156, 243, 0.65) 0 8px, transparent 8px 16px); }
@@ -203,8 +199,6 @@ html:has(.landing-page) { scroll-behavior: smooth; }
 
 @keyframes landing-reveal-up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes landing-card-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-@keyframes landing-orbit { to { transform: translate(-50%, -50%) rotate(360deg); } }
-@keyframes landing-orbit-reverse { to { transform: translate(-50%, -50%) rotate(-360deg); } }
 @keyframes landing-route-pulse { to { transform: translateX(100%); } }
 @keyframes landing-progress { to { transform: scaleX(1); } }
 @keyframes landing-bar-grow { to { transform: scaleY(1); } }
@@ -214,8 +208,6 @@ html:has(.landing-page) { scroll-behavior: smooth; }
   .landing-nav__links { display: none; }
   .landing-hero { grid-template-columns: minmax(0, 1fr) minmax(380px, 0.85fr); gap: 16px; }
   .landing-hero__visual { min-height: 510px; }
-  .landing-orbit--outer { width: 470px; height: 470px; }
-  .landing-orbit--inner { width: 350px; height: 350px; }
   .landing-float-card--bike { left: -3%; }
   .landing-operations { grid-template-columns: 1fr; gap: 64px; }
   .landing-operations__preview { width: min(720px, 100%); margin: 0 auto; transform: none; }
@@ -259,8 +251,6 @@ html:has(.landing-page) { scroll-behavior: smooth; }
   .landing-hero__actions .landing-button { width: 100%; }
   .landing-hero__trust { display: grid; justify-content: start; margin-left: 8px; text-align: left; }
   .landing-hero__visual { min-height: 370px; }
-  .landing-orbit--outer { width: 370px; height: 370px; }
-  .landing-orbit--inner { width: 270px; height: 270px; }
   .landing-mascot-wrap { inset: 0 -25% -28px -25%; }
   .landing-float-card { min-width: auto; padding: 9px 10px; }
   .landing-float-card > .material-symbols-outlined { width: 30px; height: 30px; }
