@@ -388,10 +388,10 @@ function Recommendations({ insights }: { insights: Insight[] }) {
 // Bike states (not categories): each wears a status color plus its label and count, never color alone.
 export const STATUS_ORDER: ShownStatus[] = ['available', 'in_use', 'inspection', 'maintenance', 'locked'];
 export const STATUS_FILL: Record<ShownStatus, string> = {
-  available: '#4ade80',
+  available: '#1a3fae',
   in_use: '#7f9cf3',
   inspection: '#f5b82e',
-  maintenance: '#ff6b6b',
+  maintenance: '#dfa01e',
   locked: '#8a8a96',
 };
 
