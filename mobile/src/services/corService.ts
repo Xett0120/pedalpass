@@ -15,6 +15,11 @@ export type CorScan = {
   year_level: number | null;
   section: string | null;
   course: string | null;
+  irregular: boolean | null;
+  school_year: string | null;
+  semester: number | null;
+  /** null means the server has no current-term configuration yet. */
+  term_current: boolean | null;
   enrolled: boolean | null;
   confidence: 'high' | 'medium' | 'low';
   issues: string[];

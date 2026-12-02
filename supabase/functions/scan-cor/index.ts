@@ -1,5 +1,5 @@
 /**
- * Scan COR — reads a DYCI Certificate of Registration photo and pulls out the sign-up details.
+ * Scan COR — reads a Yanga's Colleges Certificate of Registration photo and pulls out the sign-up details.
  *
  * The mobile app sends { image: <base64 JPEG> }. This function reads the text with the free OCR.space
  * service, then finds the fields with fixed rules (no AI). The photo is never saved.
@@ -16,6 +16,16 @@ const json = (body: unknown, status = 200) =>
 
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])\S/g, (c) => c.toUpperCase());
 
+const normalizeSchoolYear = (s: string) => s.trim().replace(/[–—]/g, '-');
+
+function semesterNumber(s: string | undefined): number | null {
+  if (!s) return null;
+  const value = s.trim().toUpperCase();
+  if (/^(?:1|1ST|FIRST)(?:\s+SEM(?:ESTER)?)?$/.test(value)) return 1;
+  if (/^(?:2|2ND|SECOND)(?:\s+SEM(?:ESTER)?)?$/.test(value)) return 2;
+  return null;
+}
+
 /** Finds the sign-up fields in the OCR text. Same output shape the app expects. */
 function parseCor(text: string) {
   const issues: string[] = [];
@@ -23,10 +33,11 @@ function parseCor(text: string) {
   const is_cor = /REGISTRATION/.test(upper);
   const empty = {
     student_no: null, last_name: null, first_name: null, middle_name: null,
-    year_level: null, section: null, course: null, enrolled: null,
+    year_level: null, section: null, course: null, irregular: null,
+    school_year: null, semester: null, term_current: null, enrolled: null,
   };
   if (!is_cor) {
-    return { is_cor, ...empty, confidence: 'low', issues: ['This does not look like a DYCI COR.'] };
+    return { is_cor, ...empty, confidence: 'low', issues: ["This does not look like a Yanga's Colleges COR."] };
   }
 
   const no = upper.match(/\b(\d{4})\s*[-–—]\s*(\d{5})\b/);
@@ -50,18 +61,35 @@ function parseCor(text: string) {
     }
   }
 
-  // Section like BSIT-3B; the year level is the digit after the dash (or "3RD YEAR")
+  // Section like BSIT-3B, or an irregular marker like BSIT-IRREG. The year level is
+  // the digit after the dash for regular sections, or a separate "3RD YEAR" label.
   // OCR often mixes up look-alikes (BSIT-3B read as "8SIT-38"), so the code is fixed up after matching
   const raw =
     upper.match(/YEAR\s*[-–—]?\s*([A-Z0-9]{3,6})\s*[-–—]\s*([1-4])\s*([A-Z0-9])\b/) ??
     upper.match(/\b([A-Z]{2,6})\s*[-–—]\s*([1-4])\s*([A-Z])\b/);
+  const irregularRaw = upper.match(/\b([A-Z0-9]{2,6})\s*[-–—]\s*IRREG(?:ULAR)?\b/);
   const fix = (s: string, map: Record<string, string>) => s.replace(/[0158]/g, (c) => map[c] ?? c);
   const sec = raw && [fix(raw[1], { 8: 'B', 0: 'O', 5: 'S', 1: 'I' }), raw[2], fix(raw[3], { 8: 'B', 0: 'D' })];
-  const section = sec ? `${sec[0]}-${sec[1]}${sec[2]}` : null;
+  const irregularCourse = irregularRaw ? fix(irregularRaw[1], { 8: 'B', 0: 'O', 5: 'S', 1: 'I' }) : null;
+  const irregular = Boolean(irregularCourse);
+  const section = irregularCourse ? `${irregularCourse}-IRREG` : sec ? `${sec[0]}-${sec[1]}${sec[2]}` : null;
   const yr = upper.match(/\b([1-4])\s*(?:ST|ND|RD|TH)?\s*YEAR\b/);
   const year_level = yr ? Number(yr[1]) : sec ? Number(sec[1]) : null;
   const courseLabel = upper.match(/COURSE[\s:|]*([A-Z]{2,6})\b/);
-  const course = courseLabel?.[1] ?? sec?.[0] ?? null;
+  const course = courseLabel?.[1] ?? irregularCourse ?? sec?.[0] ?? null;
+  const sectionCourse = irregularCourse ?? sec?.[0] ?? null;
+  const courseMismatch = Boolean(courseLabel?.[1] && sectionCourse && courseLabel[1] !== sectionCourse);
+
+  // The supplied COR layout prints: "S.Y./SEMESTER  2026-2027 / 1st Sem".
+  const term = upper.match(/S\s*\.?\s*Y\s*\.?\s*\/\s*SEMESTER[\s:|]*(\d{4}\s*[-–—]\s*\d{4})\s*\/\s*(1ST|2ND|FIRST|SECOND)\s*SEM(?:ESTER)?\b/);
+  const school_year = term ? normalizeSchoolYear(term[1]).replace(/\s/g, '') : null;
+  const semester = semesterNumber(term?.[2]);
+  const configuredSchoolYear = Deno.env.get('CURRENT_SCHOOL_YEAR');
+  const configuredSemester = semesterNumber(Deno.env.get('CURRENT_SEMESTER'));
+  const termConfigured = Boolean(configuredSchoolYear && configuredSemester);
+  const term_current = school_year && semester && termConfigured
+    ? school_year === normalizeSchoolYear(configuredSchoolYear!) && semester === configuredSemester
+    : null;
 
   const enrolled = /\bENROLLED\b/.test(upper) && !/NOT\s+ENROLLED/.test(upper);
 
@@ -69,14 +97,23 @@ function parseCor(text: string) {
     ['Student No.', student_no],
     ['name', last_name && first_name],
     ['middle name', middle_name],
-    ['year and section', section && year_level],
+    ['section or irregular status', section],
+    ['year level', year_level],
     ['course', course],
+    ['school year and semester', school_year && semester],
   ].filter(([, v]) => !v);
   for (const [label] of missing) issues.push(`Could not read the ${label}.`);
+  if (courseMismatch) issues.push(`The Course field (${courseLabel![1]}) does not match ${section}.`);
+  if (term_current === false) {
+    issues.push(`This COR is for ${school_year} / ${semester === 1 ? '1st' : '2nd'} Sem, not the current semester.`);
+  }
   if (!enrolled) issues.push('The COR does not show "ENROLLED".');
 
-  const confidence = missing.length === 0 ? 'high' : missing.length === 1 ? 'medium' : 'low';
-  return { is_cor, student_no, last_name, first_name, middle_name, year_level, section, course, enrolled, confidence, issues };
+  const confidence = courseMismatch || term_current === false ? 'low' : missing.length === 0 ? 'high' : missing.length === 1 ? 'medium' : 'low';
+  return {
+    is_cor, student_no, last_name, first_name, middle_name, year_level, section, course,
+    irregular, school_year, semester, term_current, enrolled, confidence, issues,
+  };
 }
 
 Deno.serve(async (req) => {
