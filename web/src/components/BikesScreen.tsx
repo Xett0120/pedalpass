@@ -34,13 +34,35 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
   const { data: bikes, error, reload } = useQuery(fetchBikes);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<BicycleItem | null>(null);
+  const [selectedModel, setSelectedModel] = useState('');
 
   if (!bikes) return <p className="px-4 lg:px-8 py-6 text-sm text-on-surface-variant">{loadingText(error)}</p>;
 
+  const models = new Map<string, string>();
+  for (const bike of bikes) {
+    const label = bike.model.trim();
+    const key = label.toLowerCase();
+    if (label && !models.has(key)) models.set(key, label);
+  }
+  const modelFilter = models.has(selectedModel) ? selectedModel : '';
+  const visibleBikes = modelFilter ? bikes.filter((bike) => bike.model.trim().toLowerCase() === modelFilter) : bikes;
+
   return (
     <div className="px-4 lg:px-8 py-6 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-on-surface-variant">{bikes.length} bikes at {STATION}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-on-surface-variant" aria-live="polite">
+          {modelFilter ? `${visibleBikes.length} of ${bikes.length}` : bikes.length} bikes at {STATION}
+        </p>
+        <label className="flex items-center gap-2 text-sm sm:ml-auto">
+          <span>Model</span>
+          <select value={modelFilter} onChange={(event) => setSelectedModel(event.target.value)}
+            className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2">
+            <option value="">All models</option>
+            {[...models.entries()].sort((left, right) => left[1].localeCompare(right[1])).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+        </label>
         <button
           onClick={() => setAdding(true)}
           className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
@@ -56,18 +78,20 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-on-surface-variant">
                 <th className="text-left font-semibold px-6 py-4">Bike</th>
+                <th className="text-left font-semibold px-6 py-4">Model</th>
                 <th className="text-left font-semibold px-6 py-4">Status</th>
                 <th className="text-left font-semibold px-6 py-4">Lock</th>
                 <th className="px-6 py-4" />
               </tr>
             </thead>
             <tbody>
-              {bikes.map((b) => (
+              {visibleBikes.map((b) => (
                 <tr key={b.id} className="border-t border-outline-variant/60 hover:bg-surface-container-low">
                   <td className="px-6 py-3.5 whitespace-nowrap">
                     <p className="font-bold text-on-surface">{b.id}</p>
                     <p className="text-xs text-on-surface-variant">{b.nodeId}</p>
                   </td>
+                  <td className="px-6 py-3.5">{b.model.trim() || 'Unspecified'}</td>
                   <td className="px-6 py-3.5">
                     <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${STATUS_PILL[shownStatus(b)]}`}>
                       {STATUS_SHORT[shownStatus(b)]}
