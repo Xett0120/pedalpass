@@ -5,8 +5,8 @@ import { Advice, adviseApproval, OtherAccount } from '../lib/approvalAdvice';
 
 /**
  * Identity approvals — admin and security staff compare each rider's selfie with their
- * school ID, check the COR, then approve or reject. An automatic check (face match +
- * student number, lib/identityCheck.ts) runs in this browser to help them decide.
+ * school ID, check the COR, then approve or reject. An automatic face match
+ * (lib/identityCheck.ts) runs in this browser to help them decide.
  * After review the selfie and COR are deleted; an approved rider's ID photo is kept for their account
  * (Data Privacy Act, RA 10173 — riders are told this in the sign-up consent).
  * See supabase/migrations/002_identity_verification.sql.
@@ -34,6 +34,18 @@ const DOCS = [
   { file: 'cor.jpg', label: 'COR' },
 ] as const;
 
+type ManualChecks = { name: boolean; schoolId: boolean; currentCor: boolean; enrolled: boolean };
+const EMPTY_CHECKS: ManualChecks = { name: false, schoolId: false, currentCor: false, enrolled: false };
+const REJECTION_REASONS = [
+  'School ID photo is blurry or unreadable',
+  'COR photo is blurry or incomplete',
+  'COR is not for the current semester',
+  'Student No. does not match the documents',
+  'Name does not match the documents',
+  'Selfie does not match the school ID',
+  'Required document is missing',
+];
+
 type Photos = Record<string, string | undefined>; // file name → signed URL
 
 export const VerificationsScreen: React.FC = () => {
@@ -47,7 +59,9 @@ export const VerificationsScreen: React.FC = () => {
   const [checks, setChecks] = useState<Record<string, Check>>({});
   const [twins, setTwins] = useState<Record<string, OtherAccount[]>>({}); // rider id → other accounts with the same Student No.
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [show, setShow] = useState<'all' | Advice['verdict']>('all');
+  const [manualChecks, setManualChecks] = useState<Record<string, ManualChecks>>({});
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [show, setShow] = useState<'all' | 'fast' | Advice['verdict']>('all');
   const [bulkReason, setBulkReason] = useState('');
   const [bulkProgress, setBulkProgress] = useState('');
 
@@ -67,6 +81,8 @@ export const VerificationsScreen: React.FC = () => {
     const rows = (data ?? []) as Pending[];
     setPending(rows);
     setSelected(new Set());
+    setManualChecks({});
+    setActiveId(rows[0]?.id ?? null);
 
     // Duplicate check: any other account (pending, approved or rejected) with the same Student No.
     const numbers = [...new Set(rows.map((r) => r.student_id).filter((n): n is string => !!n))];
@@ -100,7 +116,7 @@ export const VerificationsScreen: React.FC = () => {
       if (!p?.['id.jpg'] || !p['selfie.jpg']) continue;
       setChecks((prev) => ({ ...prev, [r.id]: { state: 'checking' } }));
       try {
-        const result = await checkIdentity({ id: p['id.jpg'], selfie: p['selfie.jpg'], cor: p['cor.jpg'] }, r.student_id);
+        const result = await checkIdentity({ id: p['id.jpg'], selfie: p['selfie.jpg'] });
         setChecks((prev) => ({ ...prev, [r.id]: { state: 'done', result } }));
       } catch (e) {
         setChecks((prev) => ({ ...prev, [r.id]: { state: 'failed', message: (e as Error).message } }));
@@ -141,14 +157,84 @@ export const VerificationsScreen: React.FC = () => {
     return true;
   };
 
-  const adviceFor = (r: Pending) => {
-    const c = checks[r.id];
-    return adviseApproval(r, c?.state === 'done' ? c.result : null, twins[r.id] ?? []);
+  const checklistFor = (rider: Pending) => manualChecks[rider.id] ?? EMPTY_CHECKS;
+  const checklistComplete = (rider: Pending) => {
+    const item = checklistFor(rider);
+    return rider.member_type === 'faculty' ? item.name && item.schoolId : item.name && item.schoolId && item.currentCor && item.enrolled;
   };
+  const adviceFor = (rider: Pending) => {
+    const check = checks[rider.id];
+    const base = adviseApproval(rider, check?.state === 'done' ? check.result : null, twins[rider.id] ?? []);
+    if (checklistComplete(rider) && base.verdict === 'review' && check?.state === 'done' && check.result.faceVerdict === 'strong' &&
+      !twins[rider.id]?.length && (rider.member_type === 'faculty' || (/^\d{4}-\d{5}$/.test(rider.student_id ?? '') && !!rider.course))) {
+      return { verdict: 'approve', reasons: [...base.reasons.filter((reason) => !reason.startsWith('Check the Student No.')), 'Manual document checklist complete'] } as Advice;
+    }
+    return base;
+  };
+  const isFastReview = (rider: Pending) => {
+    const check = checks[rider.id];
+    const similarity = check?.state === 'done' ? check.result.faceSimilarity ?? 0 : 0;
+    const docs = photos[rider.id];
+    return rider.member_type === 'student' && similarity >= 0.6 && !twins[rider.id]?.length && /^\d{4}-\d{5}$/.test(rider.student_id ?? '') &&
+      !!rider.course && !!docs?.['id.jpg'] && !!docs['selfie.jpg'] && !!docs['cor.jpg'];
+  };
+  const toggleManualCheck = (id: string, key: keyof ManualChecks) =>
+    setManualChecks((current) => ({ ...current, [id]: { ...(current[id] ?? EMPTY_CHECKS), [key]: !(current[id] ?? EMPTY_CHECKS)[key] } }));
+
+  const visibleRiders = pending
+    .filter((rider) => show === 'all' || (show === 'fast' ? isFastReview(rider) : adviceFor(rider).verdict === show))
+    .sort((a, b) => Number(isFastReview(b)) - Number(isFastReview(a)) || a.submitted_at.localeCompare(b.submitted_at));
+
+  const focusRider = (id: string) => {
+    setActiveId(id);
+    requestAnimationFrame(() => document.getElementById(`approval-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
+
+  const reviewAndNext = async (rider: Pending, approve: boolean, reason?: string) => {
+    const index = visibleRiders.findIndex((item) => item.id === rider.id);
+    const next = visibleRiders[index + 1] ?? visibleRiders[index - 1];
+    if (await review(rider, approve, reason)) {
+      if (next) focusRider(next.id);
+      else setActiveId(null);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.matches('input, textarea, select, button') || zoom || rejecting || busyId) return;
+      const active = visibleRiders.find((rider) => rider.id === activeId) ?? visibleRiders[0];
+      if (!active) return;
+      const index = visibleRiders.findIndex((rider) => rider.id === active.id);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        focusRider(visibleRiders[Math.min(index + 1, visibleRiders.length - 1)].id);
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        focusRider(visibleRiders[Math.max(index - 1, 0)].id);
+      } else if (event.key.toLowerCase() === 'a' && checklistComplete(active)) {
+        event.preventDefault();
+        reviewAndNext(active, true);
+      } else if (event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        setRejecting({ id: active.id, reason: '' });
+        focusRider(active.id);
+      } else if (event.key.toLowerCase() === 'z') {
+        const url = photos[active.id]?.['id.jpg'];
+        if (url) { event.preventDefault(); setZoom(url); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   /** Approve or reject every ticked rider, one after another. Stops at the first error. */
   const reviewSelected = async (approve: boolean) => {
     const riders = pending.filter((p) => selected.has(p.id));
+    if (approve && riders.some((rider) => !checklistComplete(rider))) {
+      setError('Complete the manual document checklist for every selected user before approving.');
+      return;
+    }
     const verb = approve ? 'Approve' : 'Reject';
     if (!riders.length || !confirm(`${verb} ${riders.length} ${riders.length === 1 ? 'account' : 'accounts'}?`)) return;
     for (const [i, r] of riders.entries()) {
@@ -182,6 +268,9 @@ export const VerificationsScreen: React.FC = () => {
           <p className="text-xs text-on-surface-variant">
             Compare the selfie with the school ID photo, and check the COR is for the current semester.
           </p>
+          <p className="mt-1 text-[10px] text-on-surface-variant">
+            Fast Review prioritizes complete, duplicate-free applications with a face match of 60% or higher. Approval still requires the manual checklist.
+          </p>
         </div>
         <button
           onClick={load}
@@ -203,12 +292,14 @@ export const VerificationsScreen: React.FC = () => {
       {!loading && pending.length > 0 && (
         <BulkBar
           counts={pending.reduce((c, r) => ({ ...c, [adviceFor(r).verdict]: (c[adviceFor(r).verdict] ?? 0) + 1 }), {} as Record<string, number>)}
+          fastCount={pending.filter(isFastReview).length}
           total={pending.length}
           show={show}
           onShow={setShow}
           selected={selected.size}
+          canApprove={selected.size > 0 && pending.filter((rider) => selected.has(rider.id)).every(checklistComplete)}
           checksRunning={pending.some((r) => checks[r.id]?.state === 'checking')}
-          onSelectRecommended={() => setSelected(new Set(pending.filter((r) => adviceFor(r).verdict === 'approve').map((r) => r.id)))}
+          onSelectRecommended={() => setSelected(new Set(pending.filter((r) => isFastReview(r) && checklistComplete(r)).map((r) => r.id)))}
           onClear={() => setSelected(new Set())}
           reason={bulkReason}
           onReason={setBulkReason}
@@ -226,12 +317,12 @@ export const VerificationsScreen: React.FC = () => {
           <p className="font-bold mt-2">No one is waiting for approval</p>
         </div>
       ) : (
-        pending
-          .filter((r) => show === 'all' || adviceFor(r).verdict === show)
-          .map((rider) => (
+        visibleRiders.map((rider) => (
           <article
             key={rider.id}
-            className={`bg-surface-container-lowest border rounded-xl p-4 shadow-sm space-y-3 ${selected.has(rider.id) ? 'border-primary-light ring-1 ring-primary-light' : 'border-outline-variant/60'}`}
+            id={`approval-${rider.id}`}
+            onClick={() => setActiveId(rider.id)}
+            className={`bg-surface-container-lowest border rounded-xl p-4 shadow-sm space-y-3 ${selected.has(rider.id) || activeId === rider.id ? 'border-primary-light ring-1 ring-primary-light' : 'border-outline-variant/60'}`}
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <input
@@ -253,6 +344,7 @@ export const VerificationsScreen: React.FC = () => {
                   {rider.department && <> • {rider.department}</>}
                 </p>
               </div>
+              {isFastReview(rider) && <span className="rounded-full bg-primary/20 px-2.5 py-1 text-[10px] font-extrabold uppercase text-primary-light">Fast review</span>}
               <p className="text-[11px] text-on-surface-variant">
                 Submitted {new Date(rider.submitted_at).toLocaleString()}
               </p>
@@ -265,8 +357,14 @@ export const VerificationsScreen: React.FC = () => {
                 <span className="font-bold">Faculty / staff:</span> ID photo only — check the photo, name and ID number before approving.
               </p>
             ) : (
-              <AutoCheck check={checks[rider.id]} studentId={rider.student_id} />
+              <AutoCheck check={checks[rider.id]} />
             )}
+
+            <ReviewChecklist
+              rider={rider}
+              checks={checklistFor(rider)}
+              onToggle={(key) => toggleManualCheck(rider.id, key)}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {(rider.member_type === 'faculty' ? DOCS.filter((d) => d.file === 'id.jpg') : DOCS).map((d) => {
@@ -289,34 +387,42 @@ export const VerificationsScreen: React.FC = () => {
             </div>
 
             {rejecting && rejecting.id === rider.id ? (
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  autoFocus
-                  value={rejecting.reason}
-                  onChange={(e) => setRejecting({ id: rider.id, reason: e.target.value })}
-                  placeholder="Reason, e.g. ID photo is blurry"
-                  className="flex-1 h-10 px-3 rounded-lg border border-outline-variant bg-surface text-sm"
-                />
-                <button
-                  disabled={busyId === rider.id || !rejecting.reason.trim()}
-                  onClick={() => review(rider, false, rejecting.reason)}
-                  className="h-10 px-4 rounded-lg bg-error text-white font-bold text-xs disabled:opacity-60"
-                >
-                  Confirm reject
-                </button>
-                <button onClick={() => setRejecting(null)} className="h-10 px-4 rounded-lg font-bold text-xs hover:bg-surface-container">
-                  Cancel
-                </button>
+              <div className="space-y-2 rounded-xl border border-error/40 bg-error-container/30 p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {REJECTION_REASONS.map((reason) => (
+                    <button key={reason} onClick={() => setRejecting({ id: rider.id, reason })} className="rounded-full border border-outline-variant bg-surface px-2.5 py-1 text-[10px] font-bold hover:border-error">
+                      {reason}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    autoFocus
+                    value={rejecting.reason}
+                    onChange={(e) => setRejecting({ id: rider.id, reason: e.target.value })}
+                    placeholder="Choose a reason above or type one"
+                    className="flex-1 h-10 px-3 rounded-lg border border-outline-variant bg-surface text-sm"
+                  />
+                  <button
+                    disabled={busyId === rider.id || !rejecting.reason.trim()}
+                    onClick={() => reviewAndNext(rider, false, rejecting.reason)}
+                    className="h-10 px-4 rounded-lg bg-error text-white font-bold text-xs disabled:opacity-60"
+                  >
+                    Reject & next
+                  </button>
+                  <button onClick={() => setRejecting(null)} className="h-10 px-4 rounded-lg font-bold text-xs hover:bg-surface-container">Cancel</button>
+                </div>
               </div>
             ) : (
               <div className="flex gap-2">
                 <button
-                  disabled={busyId === rider.id}
-                  onClick={() => review(rider, true)}
+                  disabled={busyId === rider.id || !checklistComplete(rider)}
+                  onClick={() => reviewAndNext(rider, true)}
                   className="flex-1 sm:flex-none h-10 px-5 rounded-lg bg-primary text-on-primary font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  title={checklistComplete(rider) ? 'Approve and open the next application (A)' : 'Complete the document checklist first'}
                 >
                   <span className="material-symbols-outlined text-[18px]">verified</span>
-                  Approve
+                  Approve & next
                 </button>
                 <button
                   disabled={busyId === rider.id}
@@ -324,8 +430,9 @@ export const VerificationsScreen: React.FC = () => {
                   className="flex-1 sm:flex-none h-10 px-5 rounded-lg border border-error text-error font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
                   <span className="material-symbols-outlined text-[18px]">block</span>
-                  Reject
+                  Reject (R)
                 </button>
+                <span className="hidden sm:flex items-center text-[10px] text-on-surface-variant">←/→ navigate • Z enlarge ID</span>
               </div>
             )}
           </article>
@@ -347,6 +454,43 @@ const ADVICE_STYLE: Record<Advice['verdict'], { label: string; tone: string; ico
   reject: { label: 'Recommended: reject', tone: 'bg-error-container text-on-error-container', icon: 'thumb_down' },
 };
 
+function ReviewChecklist({ rider, checks, onToggle }: { rider: Pending; checks: ManualChecks; onToggle: (key: keyof ManualChecks) => void }) {
+  const items: { key: keyof ManualChecks; text: string }[] = rider.member_type === 'faculty'
+    ? [
+        { key: 'name', text: 'Name matches the ID' },
+        { key: 'schoolId', text: 'Employee / school ID number matches' },
+      ]
+    : [
+        { key: 'name', text: 'Name matches the ID and COR' },
+        { key: 'schoolId', text: 'Student No. matches the ID and COR' },
+        { key: 'currentCor', text: 'COR is for the current semester' },
+        { key: 'enrolled', text: 'COR shows ENROLLED' },
+      ];
+  const done = items.filter((item) => checks[item.key]).length;
+  return (
+    <div className={`rounded-xl border p-3 ${done === items.length ? 'border-success/50 bg-success-container/40' : 'border-outline-variant bg-surface-container/40'}`}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-xs font-extrabold flex items-center gap-1"><span className="material-symbols-outlined text-[16px]">fact_check</span>Manual document checklist</p>
+        <span className="text-[10px] font-bold text-on-surface-variant">{done}/{items.length} checked</span>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {items.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-pressed={checks[item.key]}
+            onClick={() => onToggle(item.key)}
+            className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${checks[item.key] ? 'border-success bg-success-container text-success' : 'border-outline-variant bg-surface hover:border-primary-light'}`}
+          >
+            <span className="material-symbols-outlined text-[18px]">{checks[item.key] ? 'check_box' : 'check_box_outline_blank'}</span>
+            {item.text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AdviceBox({ advice, pending }: { advice: Advice; pending: boolean }) {
   const s = ADVICE_STYLE[advice.verdict];
   return (
@@ -366,10 +510,12 @@ function AdviceBox({ advice, pending }: { advice: Advice; pending: boolean }) {
 
 function BulkBar(p: {
   counts: Record<string, number>;
+  fastCount: number;
   total: number;
-  show: 'all' | Advice['verdict'];
-  onShow: (v: 'all' | Advice['verdict']) => void;
+  show: 'all' | 'fast' | Advice['verdict'];
+  onShow: (v: 'all' | 'fast' | Advice['verdict']) => void;
   selected: number;
+  canApprove: boolean;
   checksRunning: boolean;
   onSelectRecommended: () => void;
   onClear: () => void;
@@ -385,6 +531,7 @@ function BulkBar(p: {
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {([
           ['all', `All ${p.total}`],
+          ['fast', `Fast review ${p.fastCount}`],
           ['approve', `Approve ${p.counts.approve ?? 0}`],
           ['review', `Look closely ${p.counts.review ?? 0}`],
           ['reject', `Reject ${p.counts.reject ?? 0}`],
@@ -401,7 +548,7 @@ function BulkBar(p: {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={p.onSelectRecommended} disabled={busy} className="px-3 py-2 rounded-lg border border-outline-variant text-xs font-bold hover:bg-surface-container">
-          Select all recommended ({p.counts.approve ?? 0})
+          Select checked fast reviews
         </button>
         {p.selected > 0 && (
           <button onClick={p.onClear} disabled={busy} className="px-3 py-2 rounded-lg text-xs font-bold hover:bg-surface-container">
@@ -411,18 +558,17 @@ function BulkBar(p: {
         <span className="flex-1" />
         <button
           onClick={p.onApprove}
-          disabled={!p.selected || busy}
+          disabled={!p.canApprove || busy}
           className="px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-bold disabled:opacity-50 flex items-center gap-1"
         >
           <span className="material-symbols-outlined text-[16px]">verified</span>
           Approve selected ({p.selected})
         </button>
-        <input
-          value={p.reason}
-          onChange={(e) => p.onReason(e.target.value)}
-          placeholder="Reason for rejecting"
-          className="w-44 px-3 py-2 rounded-lg border border-outline-variant bg-surface text-xs"
-        />
+        <select value={REJECTION_REASONS.includes(p.reason) ? p.reason : ''} onChange={(e) => p.onReason(e.target.value)} className="w-48 px-3 py-2 rounded-lg border border-outline-variant bg-surface text-xs">
+          <option value="">Quick rejection reason</option>
+          {REJECTION_REASONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+        </select>
+        <input value={p.reason} onChange={(e) => p.onReason(e.target.value)} placeholder="Or type a reason" className="w-40 px-3 py-2 rounded-lg border border-outline-variant bg-surface text-xs" />
         <button
           onClick={p.onReject}
           disabled={!p.selected || busy || !p.reason.trim()}
@@ -433,7 +579,7 @@ function BulkBar(p: {
       </div>
       {p.progress && <p className="text-xs font-bold text-primary-light">{p.progress}</p>}
       <p className="text-[10px] text-on-surface-variant">
-        Recommendations come from the face match, the Student No. on the documents and duplicate accounts. You make the final decision.
+        Recommendations come from the face match, student-number format and duplicate accounts. Check the ID and COR manually before deciding.
       </p>
     </section>
   );
@@ -447,7 +593,7 @@ const FACE_LABEL: Record<CheckResult['faceVerdict'], { text: string; color: stri
 };
 
 /** Result of the in-browser check. It only advises — staff make the decision. */
-function AutoCheck({ check, studentId }: { check?: Check; studentId: string | null }) {
+function AutoCheck({ check }: { check?: Check }) {
   if (!check) return null;
   const box = 'text-xs bg-surface-container rounded-lg px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1';
   if (check.state === 'checking') {
@@ -461,9 +607,8 @@ function AutoCheck({ check, studentId }: { check?: Check; studentId: string | nu
   if (check.state === 'failed') {
     return <p className={`${box} text-on-surface-variant`}>Automatic check unavailable ({check.message}) — compare the photos yourself.</p>;
   }
-  const { faceSimilarity, faceVerdict, idNumberOnId, idNumberOnCor } = check.result;
+  const { faceSimilarity, faceVerdict } = check.result;
   const face = FACE_LABEL[faceVerdict];
-  const idFound = idNumberOnId || idNumberOnCor;
   return (
     <div className={box}>
       <span className="font-bold flex items-center gap-1">
@@ -475,16 +620,9 @@ function AutoCheck({ check, studentId }: { check?: Check; studentId: string | nu
         Face: {face.text}
         {faceSimilarity !== null && ` (${Math.round(faceSimilarity * 100)}%)`}
       </span>
-      <span className={`flex items-center gap-1 font-bold ${idFound ? 'text-success' : 'text-tertiary'}`}>
-        <span className="material-symbols-outlined text-[16px]">{idFound ? 'check_circle' : 'help'}</span>
-        Student No. {studentId ?? '—'}:{' '}
-        {idNumberOnId && idNumberOnCor
-          ? 'found on ID and COR'
-          : idNumberOnId
-            ? 'found on ID'
-            : idNumberOnCor
-              ? 'found on COR'
-              : 'not read automatically — check the photo'}
+      <span className="flex items-center gap-1 font-bold text-on-surface-variant">
+        <span className="material-symbols-outlined text-[16px]">visibility</span>
+        Check the Student No. and COR manually
       </span>
     </div>
   );

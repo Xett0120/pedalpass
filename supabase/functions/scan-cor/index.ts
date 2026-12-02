@@ -75,7 +75,10 @@ function parseCor(text: string) {
   const section = irregularCourse ? `${irregularCourse}-IRREG` : sec ? `${sec[0]}-${sec[1]}${sec[2]}` : null;
   const yr = upper.match(/\b([1-4])\s*(?:ST|ND|RD|TH)?\s*YEAR\b/);
   const year_level = yr ? Number(yr[1]) : sec ? Number(sec[1]) : null;
-  const courseLabel = upper.match(/COURSE[\s:|]*([A-Z]{2,6})\b/);
+  // A subject table also has the heading "Course Code". Ignore that heading and
+  // use the actual student-information field, e.g. "COURSE  BSIT".
+  const courseLabels = [...upper.matchAll(/\bCOURSE[\s:|]+([A-Z]{2,6})\b/g)];
+  const courseLabel = courseLabels.find((match) => !['CODE', 'DESCRIPTION', 'TITLE'].includes(match[1]));
   const course = courseLabel?.[1] ?? irregularCourse ?? sec?.[0] ?? null;
   const sectionCourse = irregularCourse ?? sec?.[0] ?? null;
   const courseMismatch = Boolean(courseLabel?.[1] && sectionCourse && courseLabel[1] !== sectionCourse);
@@ -97,8 +100,6 @@ function parseCor(text: string) {
     ['Student No.', student_no],
     ['name', last_name && first_name],
     ['middle name', middle_name],
-    ['section or irregular status', section],
-    ['year level', year_level],
     ['course', course],
     ['school year and semester', school_year && semester],
   ].filter(([, v]) => !v);
