@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Button, Card, Field, HeaderMascot, NotificationButton, Row, Screen, SectionTitle, T } from '../components/ui';
 import { IdentityDocs, signUp, submitIdentity } from '../services/authService';
 import { FaceCheckCard, Photo, PhotoCard, useFaceCheck } from '../components/IdentityPhotos';
+import { CorStatus } from '../components/CorStatus';
 
 type Props = {
   onNavigate: (screen: ScreenType) => void;
@@ -331,11 +332,12 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         <>
           <PhotoCard
             title="Certificate of Registration (COR)"
-            hint="Upload a clear photo of your current-semester COR"
+            hint="Choose a clear current-semester COR. The photo is sent to OCR.space to check enrollment and student number."
             icon="description"
             photo={corPhoto}
             onChange={setCorPhoto}
           />
+          {corPhoto && <CorStatus key={corPhoto.uri} uri={corPhoto.uri} studentId={studentId} />}
         </>
       )}
       <PhotoCard

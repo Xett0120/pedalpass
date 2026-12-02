@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { Button, Card, Header, Screen, T } from '../components/ui';
 import { loadProfile, submitIdentity, VerificationDoc } from '../services/authService';
 import { FaceCheckCard, Photo, PhotoCard, useFaceCheck } from '../components/IdentityPhotos';
+import { CorStatus } from '../components/CorStatus';
 
 type Props = {
   profile: UserProfile;
@@ -15,7 +16,7 @@ type Props = {
 
 const DOCS: { id: VerificationDoc; title: string; hint: string; icon: string }[] = [
   { id: 'id', title: 'School ID', hint: 'Front of your DYCI ID, all text readable', icon: 'badge' },
-  { id: 'cor', title: 'Certificate of Registration (COR)', hint: 'Current semester COR', icon: 'description' },
+  { id: 'cor', title: 'Certificate of Registration (COR)', hint: 'Choose a clear current-semester COR. The photo is sent to OCR.space to check enrollment and student number.', icon: 'description' },
   { id: 'selfie', title: 'Selfie', hint: 'Your face, well lit, no mask or sunglasses', icon: 'face' },
 ];
 
@@ -129,6 +130,7 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
           onChange={(p) => setPhotos((prev) => ({ ...prev, [d.id]: p }))}
         />
       ))}
+      {isStudent && photos.cor && <CorStatus key={photos.cor.uri} uri={photos.cor.uri} studentId={profile.studentId} />}
       {isStudent && <FaceCheckCard check={face.check} onRetry={face.retry} />}
 
       <Pressable onPress={() => setConsent(!consent)}>

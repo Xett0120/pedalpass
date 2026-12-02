@@ -20,6 +20,7 @@ import { Icon } from '../components/Icon';
 import { Field, Row, T } from '../components/ui';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { AuthError, signIn as supabaseSignIn } from '../services/authService';
+import { PasswordReset } from '../components/PasswordReset';
 
 const mascot = require('../../assets/pedalpass-mascot-transparent.png');
 
@@ -34,6 +35,7 @@ export function LoginScreen({ onNavigate, onSignedIn, onNeedsVerification }: Pro
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
+  const [showReset, setShowReset] = useState(false);
   const headerHeight = useRef(new Animated.Value(0)).current;
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerCopyOpacity = useRef(new Animated.Value(0)).current;
@@ -208,7 +210,7 @@ export function LoginScreen({ onNavigate, onSignedIn, onNeedsVerification }: Pro
                   <T variant="small" style={styles.optionText}>Keep me signed in</T>
                 </Row>
               </Pressable>
-              <Pressable onPress={() => Alert.alert('Password reset', 'Ask campus IT or Campus Security (Local 104) to reset your password.')}>
+              <Pressable accessibilityRole="button" onPress={() => setShowReset(true)}>
                 <T variant="small" style={styles.forgot}>Forgot Password?</T>
               </Pressable>
             </Row>
@@ -230,13 +232,15 @@ export function LoginScreen({ onNavigate, onSignedIn, onNeedsVerification }: Pro
               <Text style={styles.signupMuted}>Don't have an account? </Text>
               <Text style={styles.signupLink}>Sign Up</Text>
             </Pressable>
-            <View style={styles.securityLine}>
-              <Icon name="phone_in_talk" size={15} color={colors.error} />
-              <Text style={styles.securityText}>Campus Security Emergency: Local 104</Text>
-            </View>
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {showReset && <PasswordReset initialEmail={identifier} onClose={() => setShowReset(false)} onDone={(email) => {
+        setIdentifier(email);
+        setPassword('');
+        setShowReset(false);
+        Alert.alert('Password updated', 'Sign in with your new password.');
+      }} />}
     </SafeAreaView>
   );
 }
@@ -271,6 +275,4 @@ const styles = StyleSheet.create({
   signup: { flexDirection: 'row', alignSelf: 'center', paddingVertical: 1 },
   signupMuted: { color: colors.onSurfaceVariant, fontSize: 12 },
   signupLink: { color: colors.primary, fontSize: 12, fontWeight: '900' },
-  securityLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  securityText: { color: colors.onSurfaceVariant, fontSize: 10.5, fontWeight: '600' },
 });

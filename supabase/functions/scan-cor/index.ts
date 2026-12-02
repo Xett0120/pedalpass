@@ -11,8 +11,19 @@
 
 const MAX_BASE64_LENGTH = 1_400_000; // OCR.space's free plan accepts files up to 1 MB
 
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+function readStudentNumber(text: string): string | null {
+  const numbers = new Set(Array.from(text.matchAll(/\b(\d{4})\s*[-\u2013\u2014]\s*(\d{5})\b/g),
+    (match) => `${match[1]}-${match[2]}`));
+  return numbers.size === 1 ? [...numbers][0] : null;
+}
 
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'-])\S/g, (c) => c.toUpperCase());
 
@@ -40,8 +51,7 @@ function parseCor(text: string) {
     return { is_cor, ...empty, confidence: 'low', issues: ["This does not look like a Yanga's Colleges COR."] };
   }
 
-  const no = upper.match(/\b(\d{4})\s*[-–—]\s*(\d{5})\b/);
-  const student_no = no ? `${no[1]}-${no[2]}` : null;
+  const student_no = readStudentNumber(upper);
 
   // "STUDENT NAME: LASTNAME, FIRSTNAME(S) MIDDLENAME" — on the label's line or the next one
   const name =
@@ -118,11 +128,13 @@ function parseCor(text: string) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
 
   let image: unknown;
+  let document: unknown;
   try {
-    ({ image } = await req.json());
+    ({ image, document } = await req.json());
   } catch {
     return json({ error: 'Bad request.' }, 400);
   }
@@ -148,6 +160,7 @@ Deno.serve(async (req) => {
       return json({ error: `Scan failed, please try again. (${detail})` }, 502);
     }
     const text: string = data.ParsedResults?.[0]?.ParsedText ?? '';
+    if (document === 'school_id') return json({ student_no: readStudentNumber(text) });
     return json(parseCor(text));
   } catch (e) {
     console.error('scan-cor failed', e);

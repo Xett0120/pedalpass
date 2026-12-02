@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { CheckResult, checkIdentity } from '../lib/identityCheck';
 import { Advice, adviseApproval, OtherAccount } from '../lib/approvalAdvice';
+import { DocumentAutoCheck } from './DocumentAutoCheck';
 
 /**
  * Identity approvals — admin and security staff compare each rider's selfie with their
@@ -360,6 +361,19 @@ export const VerificationsScreen: React.FC = () => {
               <AutoCheck check={checks[rider.id]} />
             )}
 
+            {rider.member_type !== 'faculty' && photos[rider.id]?.['id.jpg'] && photos[rider.id]?.['cor.jpg'] && (
+              <DocumentAutoCheck key={`${rider.id}-${rider.submitted_at}`} studentId={rider.student_id}
+                idUrl={photos[rider.id]['id.jpg']!} corUrl={photos[rider.id]['cor.jpg']!}
+                reviewBusy={busyId !== null || !!bulkProgress}
+                onEligible={async () => {
+                  if (!isFastReview(rider) || !rider.student_id) return false;
+                  const { data, error } = await supabase.from('profiles').select('id, submitted_at')
+                    .eq('student_id', rider.student_id);
+                  if (error || data?.length !== 1 || data[0].id !== rider.id
+                    || data[0].submitted_at !== rider.submitted_at) return false;
+                  return review(rider, true);
+                }} />
+            )}
             <ReviewChecklist
               rider={rider}
               checks={checklistFor(rider)}
