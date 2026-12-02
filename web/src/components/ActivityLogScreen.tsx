@@ -23,6 +23,7 @@ export const ACTION_LABEL: Record<string, string> = {
   ride_ended: 'Bike returned',
   ride_lock_tapped: 'Lock requested',
   rider_suspended: 'Borrowing suspended',
+  rider_suspension_lifted: 'Suspension lifted',
   return_offense_recorded: 'Return offense recorded',
   ride_return_lock_tap_missing: 'Return lock request missing',
   ride_cancelled: 'Ride cancelled',
@@ -46,6 +47,7 @@ const ACTION_ICON: Record<string, string> = {
   ride_ended: 'local_parking',
   ride_lock_tapped: 'lock',
   rider_suspended: 'block',
+  rider_suspension_lifted: 'lock_open',
   return_offense_recorded: 'gavel',
   ride_return_lock_tap_missing: 'warning',
   ride_cancelled: 'cancel',
@@ -65,6 +67,7 @@ const GROUPS: Record<string, string[]> = {
   'Reports & repairs': ['issue_reported', 'maintenance_assigned', 'maintenance_update', 'issue_resolved', 'parts_used'],
   Bikes: ['bike_status_changed', 'qr_regenerated', 'bike_removed'],
   'Identity approvals': ['identity_pending_review', 'identity_approved', 'identity_rejected', 'identity_needs_documents'],
+  'Users & access': ['rider_suspended', 'rider_suspension_lifted', 'return_offense_recorded'],
 };
 
 export function ActivityLogScreen({ initialBikeId = '' }: { initialBikeId?: string }) {
