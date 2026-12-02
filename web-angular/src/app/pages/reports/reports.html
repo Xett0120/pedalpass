@@ -44,7 +44,7 @@
         </div>
         <h3>{{ r.issue_title }}</h3>
         <p class="small muted">
-          Reported by {{ r.reported_by }} • {{ r.station }} ({{ r.bay }})
+          Reported by {{ r.reported_by }} • {{ r.station }}
           @if (r.resolved_at) { • Fixed {{ r.resolved_at | date: 'MMM d' }} }
           @if (r.assigned_tech) { by {{ r.assigned_tech }} }
         </p>

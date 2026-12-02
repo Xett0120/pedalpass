@@ -9,10 +9,9 @@ import { SupabaseApi, errorMessage } from '../../core/supabase-api.service';
 import { ReportStepPipe } from '../../shared/report-step.pipe';
 
 /** Order and colour of the fleet status bar (each status also shows its name and count). */
-const STATUS_ORDER: ShownStatus[] = ['available', 'unavailable', 'in_use', 'inspection', 'maintenance', 'locked'];
+const STATUS_ORDER: ShownStatus[] = ['available', 'in_use', 'inspection', 'maintenance', 'locked'];
 const STATUS_COLOR: Record<ShownStatus, string> = {
   available: '#4ade80',
-  unavailable: '#fb923c',
   in_use: '#7f9cf3',
   inspection: '#f5b82e',
   maintenance: '#ff6b6b',

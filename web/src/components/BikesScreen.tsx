@@ -1,24 +1,23 @@
 /**
- * Bikes — the whole fleet in one table: bike and lock ID, lock battery, status and lock state,
+ * Bikes — the whole fleet in one table: bike and lock ID, status and lock state,
  * with a History button per bike (BikeHistoryScreen) and "Add bike", which saves the bike and shows its
  * new QR code to print.
  * Lock state comes from the ride status until the smart locks report it themselves: a bike out on a
- * ride is unlocked, every other bike is locked at its bay.
+ * ride is unlocked, every other bike remains locked.
  */
 import React, { useEffect, useState } from 'react';
 import { BicycleItem } from '../types';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, isLowBattery, loadingText, ShownStatus, shownStatus, useQuery } from '../lib/data';
+import { fetchBikes, loadingText, ShownStatus, shownStatus, useQuery } from '../lib/data';
 import { BIKE_STATUS_LABEL } from './BikeHistoryScreen';
 import { BikeQr, printCodes, toImage } from './QrCodesScreen';
 
-const STATION = 'Covered Court Hub'; // the only station (migration 006)
+const STATION = 'Elida Covered Court'; // the only station
 /** The mobile app's scanner reads bike codes in this form (mobile/src/services/lockService.ts). */
 const CODE = /^BP-\d{3}$/;
 
 const STATUS_PILL: Record<ShownStatus, string> = {
   available: 'bg-success-container text-success',
-  unavailable: 'bg-[#3a2414] text-[#fb923c]',
   in_use: 'bg-primary-light/15 text-primary-light',
   inspection: 'bg-tertiary-container text-tertiary',
   maintenance: 'bg-error-container text-error',
@@ -27,7 +26,6 @@ const STATUS_PILL: Record<ShownStatus, string> = {
 
 const STATUS_SHORT: Record<ShownStatus, string> = {
   ...BIKE_STATUS_LABEL,
-  unavailable: 'Unavailable',
   inspection: 'Inspection',
   maintenance: 'Maintenance',
 };
@@ -58,7 +56,6 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-on-surface-variant">
                 <th className="text-left font-semibold px-6 py-4">Bike</th>
-                <th className="text-left font-semibold px-6 py-4">Battery</th>
                 <th className="text-left font-semibold px-6 py-4">Status</th>
                 <th className="text-left font-semibold px-6 py-4">Lock</th>
                 <th className="px-6 py-4" />
@@ -71,11 +68,8 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
                     <p className="font-bold text-on-surface">{b.id}</p>
                     <p className="text-xs text-on-surface-variant">{b.nodeId}</p>
                   </td>
-                  <td className={`px-6 py-3.5 ${isLowBattery(b) ? 'text-error font-semibold' : 'text-on-surface-variant'}`}>
-                    {b.battery}%
-                  </td>
                   <td className="px-6 py-3.5">
-                    <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${STATUS_PILL[shownStatus(b)]}`} title={isLowBattery(b) ? 'Lock battery 20% or lower' : undefined}>
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${STATUS_PILL[shownStatus(b)]}`}>
                       {STATUS_SHORT[shownStatus(b)]}
                     </span>
                   </td>
@@ -176,7 +170,7 @@ function RemoveBike({ bike, onClose, onRemoved }: { bike: BicycleItem; onClose: 
               <div>
                 <h3 className="text-lg font-semibold">Remove {bike.id}?</h3>
                 <p className="text-xs text-on-surface-variant">
-                  {bike.nodeId} • {bike.bay}
+                  {bike.nodeId}
                 </p>
               </div>
             </div>
@@ -217,11 +211,11 @@ function RemoveBike({ bike, onClose, onRemoved }: { bike: BicycleItem; onClose: 
   );
 }
 
-/** Next unused number: BP-011, PP-LOCK-011, Bay 11. */
+/** Next unused bike and smart-lock number. */
 function suggestion(bikes: BicycleItem[]) {
   const used = bikes.map((b) => Number(b.id.match(/^BP-(\d{3})$/)?.[1] ?? 0));
   const n = String(Math.max(0, ...used) + 1).padStart(3, '0');
-  return { code: `BP-${n}`, lock: `PP-LOCK-${n}`, bay: `Bay ${n.slice(1)}` };
+  return { code: `BP-${n}`, lock: `PP-LOCK-${n}` };
 }
 
 /** Form → save the bike → its QR code appears, ready to download or print. */
@@ -229,7 +223,6 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
   const first = suggestion(existing);
   const [code, setCode] = useState(first.code);
   const [lock, setLock] = useState(first.lock);
-  const [bay, setBay] = useState(first.bay);
   const [model, setModel] = useState('DYCI Campus Cruiser');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -248,9 +241,7 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
       ? `${id} already exists.`
       : !lock.trim()
         ? 'Enter the smart lock ID.'
-        : !bay.trim()
-          ? 'Enter the bay.'
-          : '';
+        : '';
 
   const save = async () => {
     if (problem) return;
@@ -259,10 +250,9 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
     const { error: err } = await supabase.from('bikes').insert({
       id,
       model: model.trim() || 'DYCI Campus Cruiser',
-      battery: 100,
       range_km: 0,
       station: STATION,
-      bay: bay.trim(),
+      bay: 'N/A',
       status: 'available',
       node_id: lock.trim(),
     });
@@ -334,18 +324,12 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
               <span className="text-xs font-semibold text-on-surface-variant">Smart lock ID</span>
               <input value={lock} onChange={(e) => setLock(e.target.value.toUpperCase())} placeholder="PP-LOCK-011" className={field} />
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-on-surface-variant">Bay</span>
-                <input value={bay} onChange={(e) => setBay(e.target.value)} placeholder="Bay 11" className={field} />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-on-surface-variant">Model</span>
-                <input value={model} onChange={(e) => setModel(e.target.value)} className={field} />
-              </label>
-            </div>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-on-surface-variant">Model</span>
+              <input value={model} onChange={(e) => setModel(e.target.value)} className={field} />
+            </label>
             <p className="text-xs text-on-surface-variant">
-              Station: {STATION}. The bike starts as Available with a full lock battery.
+              Station: {STATION}. The bike starts as Available.
             </p>
             {(problem || error) && <p className="text-sm text-error">{error || problem}</p>}
             <button

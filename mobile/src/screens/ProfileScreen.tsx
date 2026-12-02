@@ -4,12 +4,14 @@ import { RideRecord, ScreenType, UserProfile } from '../types';
 import { colors, radius, shadow } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button, Card, RiderInfoHeader, Row, Screen, T } from '../components/ui';
+import { GuideTarget } from '../components/GuideTarget';
 
 type Props = {
   user: UserProfile;
   rides: RideRecord[];
   hasActiveRide: boolean;
   onNavigate: (screen: ScreenType) => void;
+  onShowGuide: () => void;
   onLogout: () => void;
 };
 
@@ -62,10 +64,9 @@ function DetailRow({ icon, label, value }: { icon: string; label: string; value:
 }
 
 /** The signed-in rider's own account, straight from their profile in the database. */
-export function ProfileScreen({ user, rides, hasActiveRide, onNavigate, onLogout }: Props) {
+export function ProfileScreen({ user, rides, hasActiveRide, onNavigate, onShowGuide, onLogout }: Props) {
   const status = STATUS[user.verificationStatus ?? 'approved'];
   const isStudent = user.memberType === 'student';
-  const totalKm = Math.round(rides.reduce((sum, ride) => sum + ride.distanceKm, 0) * 10) / 10;
   return (
     <Screen
       header={
@@ -78,19 +79,15 @@ export function ProfileScreen({ user, rides, hasActiveRide, onNavigate, onLogout
       }
     >
       <View style={styles.content}>
-        <View style={styles.statsCard}>
+        <GuideTarget id="profile-summary" style={styles.statsCard} radius={radius.lg}>
           <View style={styles.stat}>
-            <View style={styles.statIcon}><Icon name="pedal_bike" size={20} color={colors.primary} /></View>
-            <Text style={styles.statValue}>{rides.length}</Text>
-            <Text style={styles.statLabel}>Completed rides</Text>
+            <View style={styles.statIcon}><Icon name="pedal_bike" size={18} color={colors.primary} /></View>
+            <View>
+              <Text style={styles.statValue}>{rides.length}</Text>
+              <Text style={styles.statLabel}>Completed rides</Text>
+            </View>
           </View>
-          <View style={styles.statDivider} />
-          <View style={styles.stat}>
-            <View style={styles.statIcon}><Icon name="route" size={20} color={colors.primary} /></View>
-            <Text style={styles.statValue}>{totalKm}</Text>
-            <Text style={styles.statLabel}>Kilometers</Text>
-          </View>
-        </View>
+        </GuideTarget>
 
         {user.verificationStatus && user.verificationStatus !== 'approved' ? (
           <View style={[styles.statusCard, { backgroundColor: status.bg }]}>
@@ -126,6 +123,7 @@ export function ProfileScreen({ user, rides, hasActiveRide, onNavigate, onLogout
             <Text style={styles.sectionTitle}>Manage your activity</Text>
           </View>
           <Button label="View my rides" icon="pedal_bike" variant="outline" onPress={() => onNavigate('ride_history')} />
+          <Button label="How to use PedalPass" icon="help_outline" variant="outline" onPress={onShowGuide} />
           <View style={styles.actionDivider} />
           <Button
             label={hasActiveRide ? 'End your ride before logging out' : 'Log out'}
@@ -162,17 +160,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: -16,
     marginHorizontal: 3,
-    paddingVertical: 16,
-    paddingHorizontal: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
     borderRadius: radius.lg,
     backgroundColor: '#fff',
     ...shadow,
   },
-  stat: { flex: 1, alignItems: 'center' },
-  statIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryContainer },
-  statValue: { color: colors.onSurface, fontSize: 22, fontWeight: '900', marginTop: 6 },
-  statLabel: { color: colors.onSurfaceVariant, fontSize: 12, fontWeight: '700', marginTop: 1 },
-  statDivider: { width: 1, height: 64, backgroundColor: colors.outlineVariant },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  statIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondaryContainer },
+  statValue: { color: colors.onSurface, fontSize: 18, lineHeight: 20, fontWeight: '900' },
+  statLabel: { color: colors.onSurfaceVariant, fontSize: 11, lineHeight: 14, fontWeight: '700' },
   statusCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 18, borderRadius: radius.lg },
   statusIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   statusCopy: { flex: 1 },

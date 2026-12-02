@@ -21,8 +21,7 @@
   --color-outline-variant: #33333b;
   --color-surface-tint: #1a3fae;
 
-  /* PedalPass navy (logo #0B2984 family). Navy is too dark to read on black, so text, links and
-     chart marks use the lighter tint --color-primary-light. */
+  /* Admin accent 1: PedalPass navy. Lighter values are shades of the same color family. */
   --color-primary: #1a3fae; /* fills: buttons, active menu item */
   --color-on-primary: #ffffff;
   --color-primary-container: #2350c8; /* hover on fills */
@@ -30,13 +29,13 @@
   --color-inverse-primary: #0b2984;
   --color-primary-light: #7f9cf3; /* text, links, chart lines and bars, tinted badges */
 
-  /* DYCI gold (bike codes, highlights) */
+  /* Admin accent 2: DYCI gold. */
   --color-primary-fixed: #f5b82e;
   --color-primary-fixed-dim: #dfa01e;
   --color-on-primary-fixed: #2b1a00;
   --color-on-primary-fixed-variant: #6b4700;
 
-  --color-secondary: #9db7ff;
+  --color-secondary: #7f9cf3;
   --color-on-secondary: #111114;
   --color-secondary-container: #17264d;
   --color-on-secondary-container: #d3defd;
@@ -45,7 +44,7 @@
   --color-on-secondary-fixed: #e3eaff;
   --color-on-secondary-fixed-variant: #bccdfd;
 
-  /* Amber (warnings, under inspection) */
+  /* Attention states reuse the gold accent. */
   --color-tertiary: #f5b82e;
   --color-on-tertiary: #2b1a00;
   --color-tertiary-container: #3a2d0c;
@@ -55,15 +54,16 @@
   --color-on-tertiary-fixed: #261600;
   --color-on-tertiary-fixed-variant: #fcd877;
 
-  --color-error: #ff6b6b;
-  --color-on-error: #ffffff;
-  --color-error-container: #3d1d20;
-  --color-on-error-container: #ffb4ab;
+  /* Destructive and problem states use gold plus explicit labels/icons, not a third red accent. */
+  --color-error: #f5b82e;
+  --color-on-error: #2b1a00;
+  --color-error-container: #3a2d0c;
+  --color-on-error-container: #fcd877;
 
-  /* Good / available / fixed */
-  --color-success: #4ade80;
-  --color-success-container: #15311f;
-  --color-on-success-container: #a7f3c4;
+  /* Positive states reuse the navy family, not a third green accent. */
+  --color-success: #7f9cf3;
+  --color-success-container: #17264d;
+  --color-on-success-container: #d3defd;
 }
 
 :root {

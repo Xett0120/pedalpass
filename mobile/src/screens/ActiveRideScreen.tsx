@@ -1,76 +1,124 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { BicycleItem, ScreenType } from '../types';
 import { colors, radius } from '../theme';
 import { Icon } from '../components/Icon';
-import { Badge, Button, Card, Chip, Field, Header, Row, Screen, Sheet, T } from '../components/ui';
-import { InspectionResult, InspectionSheet } from '../components/InspectionSheet';
-import { confirmLocked } from '../services/lockService';
+import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
+import { InspectionResult, RideExperienceSheet } from '../components/InspectionSheet';
+import { confirmLocked, getLockLightState, LockLightState, resumeRideBike, tempLockBike } from '../services/lockService';
+
+const RETURN_STATION = 'Elida Covered Court';
 
 export type BikeCondition = 'good' | 'minor' | 'damaged';
 
-/** The return checklist decides the condition end_ride records. */
+/** The rider's experience feedback decides the condition end_ride records. */
 export const conditionOf = (r: InspectionResult): BikeCondition =>
   r.unsafe ? 'damaged' : r.problems.length ? 'minor' : 'good';
 
 type Props = {
   bike: BicycleItem | null;
   startedAt: number | null;
+  rideLimitMinutes: number;
   onNavigate: (screen: ScreenType) => void;
   /** Ends the ride and sends any problems to maintenance. Resolves false if the ride could not be ended. */
   onEndRide: (inspection: InspectionResult) => Promise<boolean>;
-  /** Saves an SOS alert for campus security; throws if it could not be sent. */
-  onSos: () => Promise<void>;
-  /** The current bike is locked; go scan another one to swap to, for this reason. */
-  onSwap: (reason: string) => void;
 };
-
-const SWAP_REASONS = ['Flat tire', 'Brakes', 'Chain', 'Seat / handlebar', 'Lock problem', 'Other'];
 
 const pad = (n: number) => n.toString().padStart(2, '0');
 const formatTimer = (s: number) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 
-export function ActiveRideScreen({ bike, startedAt, onNavigate, onEndRide, onSos, onSwap }: Props) {
+const LIGHTS: { state: LockLightState; label: string; detail: string; color: string }[] = [
+  { state: 'go', label: 'GO', detail: 'Ride', color: colors.success },
+  { state: 'stop', label: 'STOP', detail: 'Temporary park', color: colors.gold },
+  { state: 'locked', label: 'LOCKED', detail: 'Lock closed', color: colors.error },
+];
+
+function LockLightIndicator({ state, children }: { state: LockLightState; children?: React.ReactNode }) {
+  return (
+    <Card style={styles.lightCard}>
+      <Row style={styles.lightHeader}>
+        <View>
+          <T variant="h3">Smart lock light</T>
+          <T variant="tiny">Match the app status with the light on the bicycle.</T>
+        </View>
+        <Badge
+          label={state === 'go' ? 'GO' : state === 'stop' ? 'STOP' : 'LOCKED'}
+          bg={state === 'go' ? colors.successContainer : state === 'stop' ? colors.tertiaryContainer : colors.errorContainer}
+          fg={state === 'go' ? colors.success : state === 'stop' ? colors.tertiary : colors.error}
+        />
+      </Row>
+      <View style={styles.lightRow} accessibilityRole="text" accessibilityLabel={`Smart lock status: ${state}`}>
+        {LIGHTS.map((light) => {
+          const active = state === light.state;
+          return (
+            <View key={light.state} style={[styles.lightItem, active && { borderColor: light.color, backgroundColor: `${light.color}12` }]}>
+              <View
+                style={[
+                  styles.lightDot,
+                  { backgroundColor: light.color, opacity: active ? 1 : 0.2 },
+                  active && styles.activeLightDot,
+                ]}
+              />
+              <T variant="label" style={{ color: active ? light.color : colors.onSurfaceVariant }}>
+                {light.label}
+              </T>
+              <T variant="tiny" style={styles.lightDetail}>{light.detail}</T>
+            </View>
+          );
+        })}
+      </View>
+      {children ? <View style={styles.lockActions}>{children}</View> : null}
+    </Card>
+  );
+}
+
+export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, onNavigate, onEndRide }: Props) {
   const [now, setNow] = useState(Date.now());
   const [docking, setDocking] = useState(false);
   const [inspecting, setInspecting] = useState(false);
-  const [sosOpen, setSosOpen] = useState(false);
-  const [sosSending, setSosSending] = useState(false);
-  const [swapOpen, setSwapOpen] = useState(false);
-  const [swapReason, setSwapReason] = useState('');
-  const [swapNote, setSwapNote] = useState('');
-  const [swapLocking, setSwapLocking] = useState(false);
+  const [tempLocked, setTempLocked] = useState(false);
+  const [parkBusy, setParkBusy] = useState(false);
+  const [lockConfirmed, setLockConfirmed] = useState(false);
 
-  // The old bike must be locked at the station before the rider takes another one
-  const startSwap = async () => {
-    if (!bike) return;
-    setSwapLocking(true);
-    try {
-      if (!(await confirmLocked(bike))) {
-        Alert.alert('Lock not closed', `Park ${bike.id} at the station and close its lock first.`);
-        return;
-      }
-      setSwapOpen(false);
-      onSwap(swapNote.trim() ? `${swapReason} — ${swapNote.trim()}` : swapReason);
-    } finally {
-      setSwapLocking(false);
+  useEffect(() => {
+    let cancelled = false;
+    setTempLocked(false);
+    setLockConfirmed(false);
+    if (bike) {
+      getLockLightState(bike).then((state) => {
+        if (cancelled || !state) return;
+        setTempLocked(state === 'stop');
+        setLockConfirmed(state === 'locked');
+      });
     }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [bike?.id]);
 
-  const raiseSos = async () => {
-    setSosSending(true);
+  const toggleTempLock = async () => {
+    if (!bike) return;
+    setParkBusy(true);
     try {
-      await onSos();
-      setSosOpen(false);
-      Alert.alert('Alert sent', 'Campus security has been notified. If you are in danger, also call Local 104.');
-    } catch (e) {
-      // Never pretend the alert went through — point the rider to the phone line instead
-      Alert.alert('Alert NOT sent', `${(e as Error).message}\nCall Campus Security now.`, [
-        { text: 'Call Local 104', onPress: () => Linking.openURL('tel:104') },
-        { text: 'Close', style: 'cancel' },
-      ]);
+      if (!tempLocked) {
+        const res = await tempLockBike(bike);
+        if (!res.ok) {
+          Alert.alert('Could not park bike', res.message);
+          return;
+        }
+        setTempLocked(true);
+        setLockConfirmed(false);
+      } else {
+        const res = await resumeRideBike(bike);
+        if (!res.ok) {
+          Alert.alert('Could not resume ride', res.message);
+          return;
+        }
+        setTempLocked(false);
+        setLockConfirmed(false);
+      }
     } finally {
-      setSosSending(false);
+      setParkBusy(false);
     }
   };
 
@@ -97,17 +145,20 @@ export function ActiveRideScreen({ bike, startedAt, onNavigate, onEndRide, onSos
   }
 
   const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
-  const overLimit = elapsed > 45 * 60;
+  const overLimit = elapsed >= rideLimitMinutes * 60;
+  const lightState: LockLightState = lockConfirmed ? 'locked' : tempLocked ? 'stop' : 'go';
 
   const endRide = async (inspection: InspectionResult) => {
     setDocking(true);
     try {
       const locked = await confirmLocked(bike);
       if (!locked) {
+        setLockConfirmed(false);
         setInspecting(false);
         Alert.alert('Lock not closed', 'Close the smart lock fully, then try again.');
         return;
       }
+      setLockConfirmed(true);
       if (!(await onEndRide(inspection))) return;
       setInspecting(false);
       onNavigate('ride_history');
@@ -123,7 +174,6 @@ export function ActiveRideScreen({ bike, startedAt, onNavigate, onEndRide, onSos
           title="Active Ride"
           subtitle={`${bike.id} • In transit`}
           onBack={() => onNavigate('ride_history')}
-          right={<Button label="SOS" icon="emergency" small variant="danger" onPress={() => setSosOpen(true)} />}
         />
       }
     >
@@ -134,9 +184,8 @@ export function ActiveRideScreen({ bike, startedAt, onNavigate, onEndRide, onSos
         </T>
         <T style={styles.timer}>{formatTimer(elapsed)}</T>
         <Row gap={8} style={{ flexWrap: 'wrap' }}>
-          <Badge label={`${bike.battery}% lock battery`} icon="battery_charging_full" />
           <Badge
-            label={overLimit ? 'Over 45-min limit' : 'Within 45-min limit'}
+            label={overLimit ? `Over ${rideLimitMinutes}-min limit` : `Within ${rideLimitMinutes}-min limit`}
             bg={overLimit ? colors.errorContainer : 'rgba(255,255,255,0.18)'}
             fg={overLimit ? colors.onErrorContainer : '#fff'}
             icon="schedule"
@@ -144,95 +193,56 @@ export function ActiveRideScreen({ bike, startedAt, onNavigate, onEndRide, onSos
         </Row>
       </Card>
 
-      {/* Return station */}
-      <Card style={{ gap: 8 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Row gap={6}>
-            <Icon name="location_on" size={20} color={colors.primary} />
-            <T variant="h3">Return Station</T>
-          </Row>
-          <Badge label={bike.bay} bg={colors.secondaryContainer} fg={colors.onSecondaryContainer} />
-        </Row>
-        <T variant="h2" style={{ fontSize: 16 }}>
-          {bike.station}
-        </T>
-        <T variant="tiny">
-          Elida Campus Covered Court, beside Bldg. B. Bring {bike.id} back here and lock it to {bike.bay}.
-        </T>
-      </Card>
+      <LockLightIndicator state={lightState}>
+        <Button
+          label={
+            parkBusy
+              ? tempLocked
+                ? 'Opening smart lock...'
+                : 'Engaging park lock...'
+              : tempLocked
+                ? 'Resume Ride'
+                : 'Temporary Stop'
+          }
+          icon={tempLocked ? 'lock_open' : 'pause_circle_filled'}
+          variant={tempLocked ? 'primary' : 'outline'}
+          loading={parkBusy}
+          disabled={lockConfirmed || docking}
+          onPress={toggleTempLock}
+        />
+        <Button
+          label={docking ? 'Checking lock & syncing...' : 'End Ride & Lock Bicycle'}
+          icon="lock"
+          loading={docking}
+          disabled={parkBusy}
+          onPress={() => setInspecting(true)}
+        />
+      </LockLightIndicator>
 
-      {/* How to dock */}
-      <Card style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.surfaceContainerLow }}>
-        <Icon name="sensors" size={24} color={colors.primary} />
-        <View style={{ flex: 1 }}>
-          <T variant="h3">How to return</T>
-          <T variant="tiny">
-            Park at the bay, check the bike, and close the smart ring lock. The lock sensor confirms it is closed, then your
-            ride ends. Any problem you report goes straight to maintenance.
+      {/* Information only: intentionally styled as a reminder, not a tappable card. */}
+      <View style={styles.returnReminder} accessibilityRole="text">
+        <View style={styles.reminderIcon}>
+          <Icon name="notifications_active" size={22} color={colors.tertiary} />
+        </View>
+        <View style={styles.reminderContent}>
+          <T variant="tiny" style={styles.reminderEyebrow}>RETURN REMINDER</T>
+          <T variant="h3">{RETURN_STATION}</T>
+          <T variant="tiny" style={styles.reminderMeta}>Bicycle {bike.id}</T>
+          <T variant="small" style={styles.reminderText}>
+            Return the bike to this station, then fully close the smart ring lock.
+            Your ride ends after the lock sensor confirms it is closed.
           </T>
         </View>
-      </Card>
+      </View>
 
-      <Button
-        label={docking ? 'Checking lock & syncing...' : 'End Ride & Lock Bicycle'}
-        icon="lock"
-        loading={docking}
-        onPress={() => setInspecting(true)}
-      />
-      <Button label="Problem with this bike? Swap Bike" icon="swap_horiz" variant="outline" onPress={() => setSwapOpen(true)} />
-
-      <Sheet visible={swapOpen} onClose={() => !swapLocking && setSwapOpen(false)}>
-        <T variant="h3">Swap {bike.id} for another bike</T>
-        <T variant="tiny">
-          Bring {bike.id} back to {bike.station} and lock it. Your ride continues on the new bike, and maintenance gets a
-          report about {bike.id}.
-        </T>
-        <T variant="label">What is wrong?</T>
-        <Row gap={8} style={{ flexWrap: 'wrap' }}>
-          {SWAP_REASONS.map((r) => (
-            <Chip key={r} label={r} selected={swapReason === r} activeColor={colors.error} onPress={() => setSwapReason(r)} />
-          ))}
-        </Row>
-        <Field value={swapNote} onChangeText={setSwapNote} placeholder="More details (optional)" icon="edit_note" autoCapitalize="sentences" />
-        <Button
-          label={swapLocking ? 'Checking lock…' : 'Lock This Bike & Scan New One'}
-          icon="qr_code_scanner"
-          loading={swapLocking}
-          disabled={!swapReason}
-          onPress={startSwap}
-        />
-        <Button label="Cancel" variant="ghost" disabled={swapLocking} onPress={() => setSwapOpen(false)} />
-      </Sheet>
-
-      <InspectionSheet
+      <RideExperienceSheet
         visible={inspecting}
-        mode="return"
         bikeId={bike.id}
         busy={docking}
         onClose={() => setInspecting(false)}
         onDone={endRide}
       />
 
-      <Sheet visible={sosOpen} onClose={() => setSosOpen(false)}>
-        <View style={{ alignItems: 'center', gap: 8 }}>
-          <View style={[styles.emptyIcon, { backgroundColor: colors.errorContainer }]}>
-            <Icon name="emergency" size={34} color={colors.error} />
-          </View>
-          <T variant="h2">Campus SOS</T>
-          <T variant="small" style={{ textAlign: 'center' }}>
-            Campus security will be alerted with your bicycle {bike.id}.
-          </T>
-        </View>
-        <Button
-          label="Alert Campus Security"
-          icon="campaign"
-          variant="danger"
-          loading={sosSending}
-          onPress={raiseSos}
-        />
-        <Button label="Call Local 104" icon="call" variant="outline" onPress={() => Linking.openURL('tel:104')} />
-        <Button label="Cancel" variant="ghost" onPress={() => setSosOpen(false)} />
-      </Sheet>
     </Screen>
   );
 }
@@ -247,6 +257,46 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   timerCard: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill, gap: 8, borderRadius: radius.xl },
+  lightCard: { gap: 12 },
+  lightHeader: { justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
+  lightRow: { flexDirection: 'row', gap: 8 },
+  lightItem: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.md,
+  },
+  lightDot: { width: 22, height: 22, borderRadius: 11 },
+  activeLightDot: { borderWidth: 4, borderColor: 'rgba(255,255,255,0.75)' },
+  lightDetail: { textAlign: 'center', fontSize: 9 },
+  lockActions: { gap: 9, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.outlineVariant },
+  returnReminder: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.gold,
+    borderRadius: radius.md,
+    backgroundColor: colors.tertiaryContainer,
+  },
+  reminderIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.72)',
+  },
+  reminderContent: { flex: 1, gap: 3 },
+  reminderEyebrow: { color: colors.tertiary, fontWeight: '900', letterSpacing: 0.8 },
+  reminderMeta: { color: colors.tertiary, fontWeight: '800' },
+  reminderText: { color: colors.onSurfaceVariant, marginTop: 3 },
   // lineHeight must match the font size: T's default (body) line height of 19 cuts the digits off
   timer: { fontSize: 44, lineHeight: 54, fontWeight: '800', color: '#fff', fontVariant: ['tabular-nums'], letterSpacing: 1 },
 });

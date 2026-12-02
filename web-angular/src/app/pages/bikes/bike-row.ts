@@ -1,5 +1,5 @@
-import { Component, computed, input, output } from '@angular/core';
-import { Bike, LOW_BATTERY } from '../../core/models';
+import { Component, input, output } from '@angular/core';
+import { Bike } from '../../core/models';
 import { StatusBadge } from '../../shared/status-badge';
 
 /**
@@ -14,9 +14,8 @@ import { StatusBadge } from '../../shared/status-badge';
   template: `
     <td>
       <strong>{{ bike().id }}</strong>
-      <div class="small muted">{{ bike().node_id }} • {{ bike().bay }}</div>
+      <div class="small muted">{{ bike().node_id }}</div>
     </td>
-    <td [class.low]="lowBattery()">{{ bike().battery }}%</td>
     <td><app-status-badge [bike]="bike()" /></td>
     <td class="muted">{{ bike().status === 'in_use' ? 'Unlocked' : 'Locked' }}</td>
     <td class="actions">
@@ -48,6 +47,4 @@ export class BikeRow {
   readonly edit = output<Bike>();
   /** "Remove this bike" — sends the bike up; the parent asks for confirmation. */
   readonly remove = output<Bike>();
-
-  protected readonly lowBattery = computed(() => this.bike().battery <= LOW_BATTERY);
 }

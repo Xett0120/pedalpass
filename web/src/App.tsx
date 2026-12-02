@@ -24,6 +24,7 @@ import { WorkOrderResolutionScreen } from './components/WorkOrderResolutionScree
 import { AdminDashboardScreen } from './components/AdminDashboardScreen';
 import { VerificationsScreen } from './components/VerificationsScreen';
 import { QrCodesScreen } from './components/QrCodesScreen';
+import { SettingsScreen } from './components/SettingsScreen';
 
 /** `lower`: second sidebar group. `under`: not in the sidebar; highlights that item instead. */
 type NavItem = { id: ScreenType; label: string; icon: string; title: string; subtitle: string; lower?: boolean; under?: ScreenType };
@@ -33,13 +34,14 @@ const NAV: NavItem[] = [
   { id: 'admin_dashboard', label: 'Dashboard', icon: 'space_dashboard', title: 'Dashboard', subtitle: 'PedalPass at a glance' },
   { id: 'maintenance', label: 'Reports', icon: 'list_alt', title: 'List of Reports', subtitle: 'Every problem riders and admins reported, open and fixed' },
   { id: 'maintenance_list', label: 'Maintenance', icon: 'build', title: 'Maintenance List', subtitle: 'Bikes that need maintenance right now' },
-  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its lock battery, status and lock' },
+  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its status and smart lock' },
   { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', subtitle: 'Riders, reports, repairs and swaps for this bike', under: 'bikes' },
   { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals', subtitle: 'Riders waiting for their identity check' },
   { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics', subtitle: 'Usage trends, comparisons and recommendations' },
   { id: 'security', label: 'Fleet & Security', icon: 'shield', title: 'Fleet & Security', subtitle: 'Riders on the road and SOS alerts' },
   { id: 'qr_codes', label: 'QR Codes', icon: 'qr_code_2', title: 'QR Codes', subtitle: 'Print or regenerate bike QR codes', lower: true },
   { id: 'activity_log', label: 'Activity Log', icon: 'receipt_long', title: 'Activity Log', subtitle: 'Everything that happened in PedalPass', lower: true },
+  { id: 'settings', label: 'Settings', icon: 'settings', title: 'Settings', subtitle: 'Ride policy and system preferences', lower: true },
 ];
 
 const HOME: ScreenType = 'admin_dashboard';
@@ -285,6 +287,8 @@ export default function App() {
           {screen === 'qr_codes' && <QrCodesScreen />}
 
           {screen === 'activity_log' && <ActivityLogScreen key={focusBike} initialBikeId={focusBike} />}
+
+          {screen === 'settings' && <SettingsScreen />}
         </main>
       </div>
     </div>

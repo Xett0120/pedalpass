@@ -4,7 +4,7 @@
       <div class="search">
         <span class="icon">search</span>
         <!-- two-way binding: typing updates `search`, and `search` updates the box -->
-        <input class="input" [(ngModel)]="search" placeholder="Search code, lock, bay or model" aria-label="Search bikes" />
+        <input class="input" [(ngModel)]="search" placeholder="Search code, lock or model" aria-label="Search bikes" />
       </div>
       <select class="input" style="width: 200px" [(ngModel)]="statusFilter" aria-label="Filter by status">
         <option value="all">All statuses</option>
@@ -38,7 +38,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Bike</th><th>Battery</th><th>Status</th><th>Lock</th><th></th></tr>
+            <tr><th>Bike</th><th>Status</th><th>Lock</th><th></th></tr>
           </thead>
           <tbody>
             @for (bike of shown(); track bike.id) {

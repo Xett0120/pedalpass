@@ -36,6 +36,7 @@ type ProfileRow = {
   is_verified: boolean;
   verification_status: VerificationStatus;
   rejection_reason: string | null;
+  guide_completed_at?: string | null;
 };
 
 const toProfile = (row: ProfileRow): UserProfile => ({
@@ -54,6 +55,7 @@ const toProfile = (row: ProfileRow): UserProfile => ({
   isVerified: row.is_verified,
   verificationStatus: row.verification_status,
   rejectionReason: row.rejection_reason ?? undefined,
+  guideCompletedAt: row.guide_completed_at,
 });
 
 /** Turns Supabase's English error messages into something a student understands. */
@@ -162,4 +164,12 @@ export async function submitIdentity(userId: string, docs: IdentityDocs): Promis
 
 export async function signOut(): Promise<void> {
   await supabase.auth.signOut();
+}
+
+/** Saves guide completion on the account so it stays completed across devices and reinstalls. */
+export async function completeAppGuide(userId: string): Promise<string> {
+  const completedAt = new Date().toISOString();
+  const { error } = await supabase.from('profiles').update({ guide_completed_at: completedAt }).eq('id', userId);
+  if (error) throw new AuthError(error.message);
+  return completedAt;
 }

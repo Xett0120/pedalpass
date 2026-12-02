@@ -57,7 +57,7 @@ export const WorkOrderResolutionScreen: React.FC<WorkOrderResolutionScreenProps>
           <span className="text-xs font-mono font-bold bg-primary-fixed text-on-primary-fixed px-2 py-0.5 rounded">{order.bikeId}</span>
           <span className="text-xs font-mono text-on-surface-variant">{order.id}</span>
           <span className="text-xs text-on-surface-variant">
-            {order.station} ({order.bay})
+            {order.station}
           </span>
         </div>
         <h2 className="text-lg font-bold text-on-surface">{order.issueTitle}</h2>

@@ -4,6 +4,7 @@ import { BicycleItem, RideRecord, ScreenType, UserProfile } from '../types';
 import { colors, radius } from '../theme';
 import { Icon } from '../components/Icon';
 import { Badge, Button, Card, Chip, Divider, Header, KeyValue, Row, Screen, Sheet, T } from '../components/ui';
+import { GuideTarget } from '../components/GuideTarget';
 
 type Props = {
   user: UserProfile;
@@ -38,6 +39,7 @@ export function RideHistoryScreen({ user, rides, onNavigate, activeBike, rideSta
       </Row>
 
       {/* Summary */}
+      <GuideTarget id="ride-history-summary" radius={radius.lg}>
       <Card style={styles.summary}>
         <Row gap={6}>
           <Icon name="insights" size={20} color={colors.gold} />
@@ -60,6 +62,7 @@ export function RideHistoryScreen({ user, rides, onNavigate, activeBike, rideSta
           ))}
         </Row>
       </Card>
+      </GuideTarget>
 
       {/* Only show this section when a ride is actually in progress. */}
       {activeBike && rideStartedAt ? (
@@ -89,10 +92,24 @@ export function RideHistoryScreen({ user, rides, onNavigate, activeBike, rideSta
                   <T variant="tiny">
                     {r.dateLabel} • {r.durationMin} mins • {r.distanceKm} km
                   </T>
-                  {r.note ? (
-                    <T variant="tiny" style={{ color: colors.tertiary, fontWeight: '700' }}>
-                      {r.note}
-                    </T>
+                  {r.experience ? (
+                    <View style={styles.feedbackLine}>
+                      <Icon
+                        name={r.experience === 'no_problems' ? 'sentiment_satisfied' : 'report_problem'}
+                        size={14}
+                        color={r.experience === 'no_problems' ? colors.success : colors.tertiary}
+                      />
+                      <T
+                        variant="tiny"
+                        style={{ flex: 1, color: r.experience === 'no_problems' ? colors.success : colors.tertiary, fontWeight: '700' }}
+                      >
+                        {r.experience === 'no_problems'
+                          ? 'Experience: No problems'
+                          : `Problems encountered: ${r.feedbackProblems.join(', ')}`}
+                      </T>
+                    </View>
+                  ) : r.note ? (
+                    <T variant="tiny" style={{ color: colors.tertiary, fontWeight: '700' }}>{r.note}</T>
                   ) : null}
                 </View>
                 <Badge
@@ -126,6 +143,25 @@ export function RideHistoryScreen({ user, rides, onNavigate, activeBike, rideSta
               <KeyValue k="Duration" v={`${selected.durationMin} mins`} />
               <KeyValue k="Fee" v="₱0.00 (Campus service)" />
             </View>
+            <Divider />
+            <View style={{ gap: 8 }}>
+              <T variant="h3">Your ride experience</T>
+              <KeyValue
+                k="Experience"
+                v={
+                  selected.experience === 'no_problems'
+                    ? 'No problems encountered'
+                    : selected.experience === 'problem'
+                      ? 'Problem encountered'
+                      : 'Not recorded'
+                }
+              />
+              {selected.feedbackProblems.length > 0 ? (
+                <KeyValue k="Problems" v={selected.feedbackProblems.join(', ')} />
+              ) : null}
+              {selected.feedbackNote ? <KeyValue k="Comment" v={selected.feedbackNote} /> : null}
+              {selected.feedbackUnsafe ? <KeyValue k="Safety" v="Bike may be unsafe" vStyle={{ color: colors.error }} /> : null}
+            </View>
             <Button label="Close" small onPress={() => setSelected(null)} />
           </>
         )}
@@ -136,7 +172,7 @@ export function RideHistoryScreen({ user, rides, onNavigate, activeBike, rideSta
 
 const pad = (n: number) => n.toString().padStart(2, '0');
 
-/** The ride in progress: bike, running time, and a button to the ride screen (end ride, SOS, swap). */
+/** The ride in progress: bike, running time, and a button to the ride screen (end ride and swap). */
 function CurrentRide({ bikeId, station, startedAt, onOpen }: { bikeId: string; station: string; startedAt: number; onOpen: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -181,4 +217,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  feedbackLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 2 },
 });

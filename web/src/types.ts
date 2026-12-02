@@ -15,7 +15,8 @@ export type ScreenType =
   | 'bikes'
   | 'bike_history'
   | 'maintenance_list'
-  | 'analytics';
+  | 'analytics'
+  | 'settings';
 
 /** Two roles: riders ('user', mobile app) and 'admin' (this portal). */
 export type UserRole = 'user' | 'admin';

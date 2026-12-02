@@ -41,7 +41,7 @@ export class SupabaseApi {
     return this.http.post<T[]>(`${this.rest}/${table}`, row, { headers }).pipe(map((rows) => rows[0]));
   }
 
-  /** PATCH the rows matching the filters, e.g. update('bikes', { bay: 'Bay 03' }, { id: 'eq.BP-003' }). */
+  /** PATCH the rows matching the filters, e.g. update('bikes', { model: 'Campus Cruiser' }, { id: 'eq.BP-003' }). */
   update<T>(table: string, changes: Partial<T>, filters: Filters): Observable<T[]> {
     const headers = new HttpHeaders({ Prefer: 'return=representation' });
     const params = new HttpParams({ fromObject: filters });

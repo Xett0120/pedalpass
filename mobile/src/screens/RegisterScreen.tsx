@@ -47,6 +47,7 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
   const [preview, setPreview] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [enrolled, setEnrolled] = useState(false);
+  const [irregular, setIrregular] = useState(false);
   const [scanIssues, setScanIssues] = useState<string[] | null>(null);
   const [filled, setFilled] = useState<ScanField[]>([]);
 
@@ -113,13 +114,14 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
     setPreview(asset.uri);
     setScanIssues(null);
     setEnrolled(false);
+    setIrregular(false);
     setFilled([]);
     setCorPhoto(null);
     setScanning(true);
     try {
       const r = await scanCor(asset.uri, asset.width);
       if (!r.is_cor || r.confidence === 'low') {
-        setScanIssues(r.issues.length ? r.issues : [r.is_cor ? 'The photo is too unclear to read.' : 'This does not look like a DYCI COR.']);
+        setScanIssues(r.issues.length ? r.issues : [r.is_cor ? 'The photo is too unclear to read.' : "This does not look like a Yanga's Colleges COR."]);
         return;
       }
       setCorPhoto({ uri: asset.uri, base64: r.image });
@@ -145,6 +147,7 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         ],
       );
       setEnrolled(r.enrolled === true);
+      setIrregular(r.irregular === true);
       setScanIssues(r.issues.length ? r.issues : null);
     } catch (e) {
       setScanIssues([(e as Error).message]);
@@ -476,18 +479,24 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
               label="Section *"
               icon="groups"
               value={section}
-              onChangeText={edit('section', setSection)}
-              placeholder="e.g. BSIT-3B"
+              onChangeText={(value) => {
+                edit('section', setSection)(value);
+                setIrregular(/\bIRREG(?:ULAR)?\b/i.test(value));
+              }}
+              placeholder="e.g. BSIT-3B or BSIT-IRREG"
               autoCapitalize="characters"
               highlight={green('section')}
             />
             <Row gap={8} style={{ justifyContent: 'space-between' }}>
               <T variant="label">Enrollment Status</T>
-              <Badge
-                label={enrolled ? 'Enrolled ✓' : 'Not Verified'}
-                bg={enrolled ? colors.successContainer : colors.errorContainer}
-                fg={enrolled ? colors.success : colors.error}
-              />
+              <Row gap={6}>
+                {irregular ? <Badge label="Irregular" bg={colors.tertiaryContainer} fg={colors.tertiary} /> : null}
+                <Badge
+                  label={enrolled ? 'Enrolled ✓' : 'Not Verified'}
+                  bg={enrolled ? colors.successContainer : colors.errorContainer}
+                  fg={enrolled ? colors.success : colors.error}
+                />
+              </Row>
             </Row>
           </>
         )}

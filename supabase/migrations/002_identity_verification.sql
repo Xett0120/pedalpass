@@ -162,7 +162,7 @@ begin
 
   update bikes set status = 'in_use', updated_at = now() where id = p_bike_id;
   insert into rides (user_id, bike_id, from_location)
-  values (auth.uid(), p_bike_id, b.station || ' ' || b.bay)
+  values (auth.uid(), p_bike_id, b.station)
   returning * into r;
   return r;
 end $$;

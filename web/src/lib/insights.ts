@@ -6,7 +6,7 @@
 
 export type RideRec = { bike_id: string; started_at: string; ended_at: string | null; duration_min: number | null; status: string };
 export type OrderRec = { id: string; bike_id: string; priority: 'P1' | 'P2' | 'P3'; status: string; issue_title: string; created_at: string; resolved_at: string | null };
-export type BikeRec = { id: string; status: string; battery: number };
+export type BikeRec = { id: string; status: string };
 
 export type Insight = { tone: 'urgent' | 'warn' | 'info'; title: string; detail: string };
 export type BikePriority = { bikeId: string; score: number; reasons: string[] };
@@ -69,7 +69,6 @@ export function maintenancePriority(bikes: BikeRec[], orders: OrderRec[], rides:
       if (p2) add(5 * p2, `${p2} open P2 report${plural(p2)}`);
       if (p3) add(2 * p3, `${p3} open minor report${plural(p3)}`);
       if (recent.length >= 2) add(2 * recent.length, `${recent.length} reports in the last 30 days`);
-      if (b.battery < 30) add(3, `lock battery ${b.battery}%`);
       if (score > 0 && minutes >= 120) add(Math.floor(minutes / 120), `${Math.round(minutes / 60)} h of riding in this period`);
       return { bikeId: b.id, score, reasons };
     })
@@ -99,8 +98,6 @@ export function buildInsights(input: {
   orders: OrderRec[];
   pendingApprovals: number;
   oldestPendingHours: number | null;
-  /** At or below this lock battery (%) a bike is Unavailable */
-  lowBattery: number;
 }): Insight[] {
   const { days, bikes, rides, orders } = input;
   const out: Insight[] = [];
@@ -132,7 +129,7 @@ export function buildInsights(input: {
     const peakHour = byHour.indexOf(Math.max(...byHour));
     const campusHours = byHour.map((n, h) => ({ h, n })).filter((x) => x.h >= 6 && x.h <= 18);
     const quiet = [...campusHours].sort((a, b) => a.n - b.n || a.h - b.h).slice(0, 2).map((x) => hourLabel(x.h));
-    const ready = bikes.filter((b) => b.status === 'available' && b.battery > input.lowBattery).length;
+    const ready = bikes.filter((b) => b.status === 'available').length;
     const peak = peakConcurrent(rides);
     const tight = peak.count >= Math.max(1, Math.ceil(ready * 0.8));
     out.push({
@@ -141,28 +138,12 @@ export function buildInsights(input: {
       detail:
         `${byHour[peakHour]} of ${total} rides started then. Up to ${peak.count} bikes were out at once; ${ready} are ready now. ` +
         (tight
-          ? `That is close to the whole ready fleet — finish repairs and charge locks before ${hourLabel(peakHour)}, and schedule maintenance at quiet times (${quiet.join(', ')}).`
+          ? `That is close to the whole ready fleet — finish repairs before ${hourLabel(peakHour)}, and schedule maintenance at quiet times (${quiet.join(', ')}).`
           : `There is spare capacity. Schedule maintenance at quiet times (${quiet.join(', ')}).`),
     });
   }
 
-  // 4. Low lock batteries
-  const low = bikes.filter((b) => b.battery <= input.lowBattery);
-  const soon = bikes.filter((b) => b.battery > input.lowBattery && b.battery < 30);
-  if (low.length || soon.length) {
-    out.push({
-      tone: low.length ? 'urgent' : 'warn',
-      title: low.length ? `${low.length} bike${low.length > 1 ? 's' : ''} unavailable: low lock battery` : 'Lock batteries running low',
-      detail: [
-        low.length && `At ${input.lowBattery}% or lower: ${low.map((b) => `${b.id} (${b.battery}%)`).join(', ')}.`,
-        soon.length && `Charge soon (under 30%): ${soon.map((b) => `${b.id} (${b.battery}%)`).join(', ')}.`,
-      ]
-        .filter(Boolean)
-        .join(' '),
-    });
-  }
-
-  // 5. Bikes nobody used
+  // 4. Bikes nobody used
   const idle = bikes.filter((b) => b.status === 'available' && !rides.some((r) => r.bike_id === b.id));
   if (total >= 5 && idle.length) {
     out.push({
