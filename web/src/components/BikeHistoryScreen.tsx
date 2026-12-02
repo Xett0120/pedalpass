@@ -37,7 +37,7 @@ const STATUS_TONE: Record<ShownStatus, string> = {
 };
 
 async function loadHistory(bikeId: string) {
-  const [rides, orders, swaps] = await Promise.all([
+  const [rides, orders, swaps, services] = await Promise.all([
     supabase
       .from('rides')
       .select('id, user_id, started_at, ended_at, duration_min, status, note, profiles(name, member_type, student_id)')
@@ -50,11 +50,15 @@ async function loadHistory(bikeId: string) {
       .select('id, created_at, old_bike_id, new_bike_id, reason, profiles(name)')
       .or(`old_bike_id.eq.${bikeId},new_bike_id.eq.${bikeId}`)
       .order('created_at', { ascending: false }),
+    supabase.from('bike_services').select('id, serviced_at, notes')
+      .eq('bike_id', bikeId).order('serviced_at', { ascending: false }),
   ]);
   for (const r of [rides, swaps]) if (r.error) throw r.error;
   return {
     rides: rides.data as unknown as RideRow[],
     orders,
+    services: services.data ?? [],
+    servicesUnavailable: !!services.error,
     swaps: swaps.data as unknown as SwapRow[],
   };
 }
@@ -174,6 +178,23 @@ export function BikeHistoryScreen({
           <Summary history={history} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Panel title="Maintenance history" icon="build" count={history.services.length}>
+              {history.servicesUnavailable ? (
+                <p className="text-sm text-on-surface-variant">Maintenance records are unavailable.</p>
+              ) : history.services.length === 0 ? (
+                <p className="text-sm text-on-surface-variant">No completed maintenance recorded yet.</p>
+              ) : (
+                <ul className="divide-y divide-outline-variant">
+                  {history.services.map((service) => (
+                    <li key={service.id} className="py-3">
+                      <p className="text-sm font-semibold">{formatTime(service.serviced_at)}</p>
+                      <p className="text-sm text-on-surface-variant">{service.notes}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+
             {/* Reports & repairs */}
             <Panel title="Reports & repairs" icon="build" count={history.orders.length}>
               {history.orders.length === 0 && <Empty text="No issues reported for this bike." />}
@@ -258,6 +279,45 @@ const VERIFICATION_LABEL: Record<string, { text: string; tone: string }> = {
 };
 
 /** Who rode the bike: profile, identity status and their latest rides (admins can read every profile). */
+function RiderSuspension({ riderId }: { riderId: string }) {
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  return (
+    <form className="space-y-3 rounded-xl border border-outline-variant p-4" onSubmit={async (event) => {
+      event.preventDefault();
+      if (saving || !reason.trim()) return;
+      setSaving(true);
+      setMessage('');
+      try {
+        const { data, error } = await supabase.rpc('record_return_offense', {
+          p_rider_id: riderId, p_reason: reason.trim(),
+        });
+        if (error) throw error;
+        setMessage(data === 3 ? 'Third offense recorded. The rider will see the OSA referral.' :
+          `Offense ${data} recorded. The suspension follows the current offense policy.`);
+        setReason('');
+      } catch (error) {
+        setMessage(error && typeof error === 'object' && 'message' in error ? String(error.message) : 'Could not save suspension.');
+      } finally {
+        setSaving(false);
+      }
+    }}>
+      <h4 className="text-sm font-semibold">Record a return offense</h4>
+      <label className="block text-sm">Reason for the offense
+        <textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)}
+          placeholder="Include the bike ID and what staff found during review."
+          className="block w-full rounded border border-outline-variant bg-background p-2" />
+      </label>
+      <button type="submit" disabled={saving || !reason.trim()} className="rounded bg-primary-fixed px-3 py-2 text-sm font-semibold text-on-primary-fixed disabled:opacity-50">
+        {saving ? 'Saving…' : 'Record offense'}
+      </button>
+      {message && <p role="status" className="text-sm">{message}</p>}
+    </form>
+  );
+}
+
 function RiderDetails({ riderId, onClose }: { riderId: string; onClose: () => void }) {
   const [data, setData] = useState<{ p: RiderProfile; rides: { id: string; bike_id: string; started_at: string; duration_min: number | null; status: string }[]; total: number } | null>(null);
   const [error, setError] = useState('');
@@ -364,6 +424,7 @@ function RiderDetails({ riderId, onClose }: { riderId: string; onClose: () => vo
               <dd className="font-mono text-xs text-on-surface-variant break-all">{p.id}</dd>
             </dl>
 
+            {p.verification_status === 'approved' && p.student_id && <RiderSuspension key={p.id} riderId={p.id} />}
             <div>
               <p className="text-sm font-semibold mb-2">
                 Rides <span className="text-on-surface-variant font-normal">({data.total} total)</span>

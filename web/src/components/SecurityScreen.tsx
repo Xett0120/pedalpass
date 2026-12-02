@@ -2,7 +2,7 @@ import React from 'react';
 import { ScreenType } from '../types';
 import { StaffProfile } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { formatTime, loadingText, useQuery } from '../lib/data';
+import { loadingText, useQuery } from '../lib/data';
 
 interface SecurityScreenProps {
   profile: StaffProfile;
@@ -18,8 +18,6 @@ type ActiveRide = {
   profiles: { name: string; student_id: string | null; course: string | null; section: string | null } | null;
 };
 
-type Alert = { id: string; type: string; bike_id: string | null; message: string | null; created_at: string };
-
 async function load() {
   const [rides, alerts, maintenance, tickets] = await Promise.all([
     supabase
@@ -27,14 +25,14 @@ async function load() {
       .select('id, bike_id, started_at, profiles(name, student_id, course, section)')
       .eq('status', 'active')
       .order('started_at'),
-    supabase.from('alerts').select('*').eq('resolved', false).order('created_at', { ascending: false }).limit(20),
+    supabase.from('alerts').select('id', { count: 'exact', head: true }).eq('resolved', false),
     supabase.from('bikes').select('id', { count: 'exact', head: true }).in('status', ['maintenance', 'inspection']),
     supabase.from('work_orders').select('id', { count: 'exact', head: true }).neq('status', 'Resolved'),
   ]);
   for (const r of [rides, alerts, maintenance, tickets]) if (r.error) throw r.error;
   return {
     rides: rides.data as unknown as ActiveRide[],
-    alerts: alerts.data as Alert[],
+    openAlerts: alerts.count ?? 0,
     maintenance: maintenance.count ?? 0,
     tickets: tickets.count ?? 0,
   };
@@ -43,12 +41,7 @@ async function load() {
 const minutesSince = (iso: string) => Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
 
 export const SecurityScreen: React.FC<SecurityScreenProps> = ({ profile, onNavigate }) => {
-  const { data, error, reload } = useQuery(load);
-
-  const resolveAlert = async (id: string) => {
-    await supabase.from('alerts').update({ resolved: true }).eq('id', id);
-    reload();
-  };
+  const { data, error } = useQuery(load);
 
   const overdue = data?.rides.filter((r) => minutesSince(r.started_at) > OVERDUE_MIN) ?? [];
 
@@ -70,39 +63,14 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ profile, onNavig
                   tone="text-error"
                   note={overdue[0]?.bike_id ?? 'None'}
                 />
-                <Stat label="Open Alerts" value={data.alerts.length} icon="notifications_active" tone="text-error" note="SOS & alarms" />
+                <Stat label="Open Alerts" value={data.openAlerts} icon="notifications_active" tone="text-error" note="SOS & alarms" />
                 <Stat label="In Maintenance" value={data.maintenance} icon="build" tone="text-tertiary" note={`${data.tickets} open tickets`} />
               </section>
 
-              {/* Alerts */}
-              <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-on-surface flex items-center gap-2 border-b border-surface-container pb-2">
-                  <span className="material-symbols-outlined text-error text-[20px]">sos</span>
-                  Alerts to Handle
-                </h3>
-                {data.alerts.length === 0 && <p className="text-xs text-on-surface-variant">No open alerts.</p>}
-                {data.alerts.map((a) => (
-                  <div key={a.id} className="p-2.5 rounded-xl bg-surface-container-low border border-outline-variant/40 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-on-surface uppercase">
-                        {a.type}
-                        {a.bike_id && <> • {a.bike_id}</>}
-                      </span>
-                      <span className="text-[10px] text-outline">{formatTime(a.created_at)}</span>
-                    </div>
-                    {a.message && <p className="text-[11px] text-on-surface-variant">{a.message}</p>}
-                    <button onClick={() => resolveAlert(a.id)} className="text-[11px] text-primary-light font-bold hover:underline">
-                      Mark as handled
-                    </button>
-                  </div>
-                ))}
-              </section>
-
               {/* Riders on the road */}
-              <section className="bg-surface-container-lowest border border-primary/50 rounded-2xl p-4 shadow-sm space-y-3">
+              <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between border-b border-surface-container pb-2">
                   <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary-light text-[20px]">shield</span>
                     <h3 className="text-sm font-bold text-on-surface">Riders Out Now</h3>
                   </div>
                   <span className="text-[10px] bg-primary-light/10 text-primary-light font-bold px-2 py-0.5 rounded-full">
@@ -145,10 +113,9 @@ export const SecurityScreen: React.FC<SecurityScreenProps> = ({ profile, onNavig
 
 function Stat({ label, value, icon, note, tone = 'text-on-surface' }: { label: string; value: number; icon: string; note: string; tone?: string }) {
   return (
-    <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-xl p-3 shadow-sm">
+    <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-3">
       <div className="flex items-center justify-between text-on-surface-variant mb-1">
         <span className="text-[11px] font-semibold">{label}</span>
-        <span className={`material-symbols-outlined text-[18px] ${tone}`}>{icon}</span>
       </div>
       <div className={`text-2xl font-extrabold ${tone}`}>{value}</div>
       <div className="text-[10px] text-on-surface-variant mt-0.5">{note}</div>

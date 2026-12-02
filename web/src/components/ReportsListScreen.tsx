@@ -83,7 +83,7 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
 
   return (
     <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6 space-y-4">
-      <section className="bg-surface-container-lowest border border-outline-variant/50 rounded-2xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-outline-variant/40">
+      <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-outline-variant/40">
         <Stat icon="list_alt" tone="text-primary-light" label="Open reports" value={open.length} />
         <Stat icon="dangerous" tone="text-error" label="Unsafe (P1) open" value={open.filter((o) => o.priority === 'P1').length} />
         <Stat icon="call" tone="text-tertiary" label="Maintenance not contacted" value={open.filter((o) => o.status === 'Reported / Queued').length} />
@@ -113,7 +113,6 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
           <option value="P3">P3 – Minor</option>
         </select>
         <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/60">
-          <span className="material-symbols-outlined text-[18px] text-outline">search</span>
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -122,7 +121,6 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
           />
         </div>
         <button onClick={exportCsv} className="px-4 py-2 rounded-full border border-outline-variant/60 bg-surface-container-lowest text-sm font-semibold hover:bg-surface-container flex items-center gap-1.5">
-          <span className="material-symbols-outlined text-[18px]">download</span>
           Export
         </button>
       </section>
@@ -132,7 +130,7 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
         {list.map((o) => {
           const fixed = o.status === 'Resolved';
           return (
-            <article key={o.id} className="bg-surface-container-lowest border border-outline-variant/50 rounded-2xl p-4 shadow-sm space-y-2">
+            <article key={o.id} className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button onClick={() => onBikeHistory(o.bikeId)} className="text-sm font-mono font-bold text-primary-light hover:underline">
                   {o.bikeId}
@@ -190,7 +188,6 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
 export function Stat({ icon, tone, label, value, note }: { icon: string; tone: string; label: string; value: React.ReactNode; note?: string }) {
   return (
     <div className="p-5">
-      <span className={`material-symbols-outlined fill-icon text-[22px] ${tone}`}>{icon}</span>
       <p className="text-sm text-on-surface-variant mt-2">{label}</p>
       <p className="text-2xl font-bold text-on-surface">{value}</p>
       {note && <p className="text-xs text-outline">{note}</p>}
