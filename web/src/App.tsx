@@ -25,6 +25,7 @@ import { AdminDashboardScreen } from './components/AdminDashboardScreen';
 import { VerificationsScreen } from './components/VerificationsScreen';
 import { QrCodesScreen } from './components/QrCodesScreen';
 import { SettingsScreen } from './components/SettingsScreen';
+import { UserManagementScreen } from './components/UserManagementScreen';
 
 /** `lower`: second sidebar group. `under`: not in the sidebar; highlights that item instead. */
 type NavItem = { id: ScreenType; label: string; icon: string; title: string; subtitle: string; lower?: boolean; under?: ScreenType };
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its status and smart lock' },
   { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', subtitle: 'Riders, reports, repairs and swaps for this bike', under: 'bikes' },
   { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals', subtitle: 'Riders waiting for their identity check' },
+  { id: 'users', label: 'Users', icon: 'manage_accounts', title: 'User Management', subtitle: 'User accounts, offenses and borrowing suspensions' },
   { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics', subtitle: 'Usage trends, comparisons and recommendations' },
   { id: 'security', label: 'Fleet & Security', icon: 'shield', title: 'Fleet & Security', subtitle: 'Riders on the road and SOS alerts' },
   { id: 'qr_codes', label: 'QR Codes', icon: 'qr_code_2', title: 'QR Codes', subtitle: 'Print or regenerate bike QR codes', lower: true },
@@ -279,6 +281,8 @@ export default function App() {
           )}
 
           {screen === 'verifications' && <VerificationsScreen />}
+
+          {screen === 'users' && <UserManagementScreen />}
 
           {screen === 'analytics' && <AnalyticsScreen onOpenBike={(id) => openBike(id, 'bike_history')} />}
 

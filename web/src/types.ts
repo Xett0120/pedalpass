@@ -10,6 +10,7 @@ export type ScreenType =
   | 'resolution'
   | 'admin_dashboard'
   | 'verifications'
+  | 'users'
   | 'qr_codes'
   | 'activity_log'
   | 'bikes'

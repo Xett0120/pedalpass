@@ -150,6 +150,66 @@ export function SettingsScreen() {
           </div>
         )}
       </section>
+      <OffensePolicy />
     </div>
+  );
+}
+
+function OffensePolicy() {
+  const [first, setFirst] = useState('');
+  const [second, setSecond] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      const { data, error } = await supabase.from('app_settings').select('key, value_int')
+        .in('key', ['first_offense_days', 'second_offense_days']);
+      if (cancelled) return;
+      if (error || data?.length !== 2) {
+        setMessage('Offense policy unavailable. Check that migration 021 is applied.');
+        return;
+      }
+      setFirst(String(data.find((row) => row.key === 'first_offense_days')?.value_int ?? ''));
+      setSecond(String(data.find((row) => row.key === 'second_offense_days')?.value_int ?? ''));
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+
+  return (
+    <form className="mt-5 space-y-3 rounded-xl border border-outline-variant p-5" onSubmit={async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      try {
+        const { error } = await supabase.rpc('set_offense_policy', {
+          p_first_days: Number(first), p_second_days: Number(second),
+        });
+        setMessage(error?.message ?? 'Offense policy saved.');
+      } catch {
+        setMessage('Could not save offense policy.');
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <h2 className="font-bold">Return offense policy</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm">First offense (days)
+          <input className="block w-full rounded border border-outline-variant bg-background p-2" type="number"
+            required min={1} max={365} value={first} onChange={(event) => setFirst(event.target.value)} />
+        </label>
+        <label className="text-sm">Second offense (days)
+          <input className="block w-full rounded border border-outline-variant bg-background p-2" type="number"
+            required min={Number(first) || 1} max={365} value={second} onChange={(event) => setSecond(event.target.value)} />
+        </label>
+      </div>
+      <p className="text-sm text-on-surface-variant">Third offense: the rider is notified to report to OSA.</p>
+      <button type="submit" disabled={busy || !first || !second} className="rounded bg-primary px-4 py-2 text-sm font-bold text-on-primary disabled:opacity-50">
+        {busy ? 'Saving…' : 'Save offense policy'}
+      </button>
+      {message && <p role="status" className="text-sm">{message}</p>}
+    </form>
   );
 }

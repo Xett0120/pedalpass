@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
 import { InspectionResult, RideExperienceSheet } from '../components/InspectionSheet';
 import { confirmLocked, getLockLightState, LockLightState, resumeRideBike, tempLockBike } from '../services/lockService';
+import { recordRideLockTap } from '../services/rideService';
 
 const RETURN_STATION = 'Elida Covered Court';
 
@@ -19,6 +20,7 @@ type Props = {
   bike: BicycleItem | null;
   startedAt: number | null;
   rideLimitMinutes: number;
+  rideId: string | null;
   onNavigate: (screen: ScreenType) => void;
   /** Ends the ride and sends any problems to maintenance. Resolves false if the ride could not be ended. */
   onEndRide: (inspection: InspectionResult) => Promise<boolean>;
@@ -72,7 +74,7 @@ function LockLightIndicator({ state, children }: { state: LockLightState; childr
   );
 }
 
-export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, onNavigate, onEndRide }: Props) {
+export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, onNavigate, onEndRide }: Props) {
   const [now, setNow] = useState(Date.now());
   const [docking, setDocking] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -101,6 +103,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, onNavigate
     setParkBusy(true);
     try {
       if (!tempLocked) {
+        if (rideId) await recordRideLockTap(rideId, 'park');
         const res = await tempLockBike(bike);
         if (!res.ok) {
           Alert.alert('Could not park bike', res.message);
@@ -151,6 +154,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, onNavigate
   const endRide = async (inspection: InspectionResult) => {
     setDocking(true);
     try {
+      if (rideId) await recordRideLockTap(rideId, 'return');
       const locked = await confirmLocked(bike);
       if (!locked) {
         setLockConfirmed(false);

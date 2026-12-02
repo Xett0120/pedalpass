@@ -1,4 +1,5 @@
 import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import { offenseNoticeTitle, SuspensionContext, SuspensionNotice, suspensionDetails } from '../services/suspensionService';
 import {
   ActivityIndicator,
   Animated,
@@ -227,10 +228,33 @@ const headerNotifications = [
 ] as const;
 
 /** Header bell with a built-in notification center and read/unread state. */
+export function SuspensionNoticeText({ notice }: { notice: SuspensionNotice }) {
+  const { reason, referral, countdown, date } = suspensionDetails(notice);
+  const bold = { fontWeight: '700' as const };
+  return (
+    <>
+      {reason && <><Text style={bold}>Reason: </Text>{reason}</>}
+      {referral && <>{reason && '\n\n'}<Text style={bold}>Please report to the Office of Student Affairs (OSA).</Text></>}
+      {countdown && <>{(reason || referral) && '\n\n'}<Text style={bold}>{countdown}</Text></>}
+      {date && <>{'\n'}<Text style={bold}>Suspended through {date}.</Text>{'\n'}You can still finish an active return.</>}
+    </>
+  );
+}
+
 export function NotificationButton({ compact = false }: { compact?: boolean }) {
+  const suspensionEnd = React.useContext(SuspensionContext);
+  const notifications = suspensionEnd ? [{
+    id: `suspension-${suspensionEnd.offense_number}-${suspensionEnd.ends_at}`,
+    icon: 'info' as const,
+    title: offenseNoticeTitle(suspensionEnd),
+    message: <SuspensionNoticeText notice={suspensionEnd} />,
+    time: suspensionEnd.ends_at ? 'Active suspension' : 'Return offense',
+    color: colors.tertiary,
+    bg: colors.tertiaryContainer,
+  }, ...headerNotifications] : headerNotifications;
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<Set<string>>(new Set());
-  const unread = headerNotifications.length - read.size;
+  const unread = notifications.filter((item) => !read.has(item.id)).length;
   const markRead = (id: string) => setRead((current) => new Set(current).add(id));
 
   return (
@@ -256,7 +280,7 @@ export function NotificationButton({ compact = false }: { compact?: boolean }) {
               <Text style={styles.notificationSubtitle}>{unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'You’re all caught up'}</Text>
             </View>
             {unread > 0 && (
-              <Pressable onPress={() => setRead(new Set(headerNotifications.map((item) => item.id)))} hitSlop={8}>
+              <Pressable onPress={() => setRead(new Set(notifications.map((item) => item.id)))} hitSlop={8}>
                 <Text style={styles.markAllText}>Mark all read</Text>
               </Pressable>
             )}
@@ -264,7 +288,7 @@ export function NotificationButton({ compact = false }: { compact?: boolean }) {
 
           <ScrollView contentContainerStyle={styles.notificationList} showsVerticalScrollIndicator={false}>
             <Text style={styles.notificationEyebrow}>RECENT UPDATES</Text>
-            {headerNotifications.map((item) => {
+            {notifications.map((item) => {
               const isRead = read.has(item.id);
               return (
                 <Pressable key={item.id} onPress={() => markRead(item.id)} style={[styles.notificationCard, isRead && styles.notificationCardRead]}>

@@ -37,10 +37,6 @@ export function HomeScreen({ user, rides, loading, onNavigate, activeBike }: Pro
           <Text style={styles.stationEyebrow}>BIKE STATION</Text>
           <Text style={styles.stationName}>{STATION}</Text>
         </View>
-        <View style={styles.stationPill}>
-          <Icon name="location_on" size={13} color={colors.primary} />
-          <Text style={styles.stationPillText}>Home station</Text>
-        </View>
       </View>
 
       <View style={{ marginTop: 4 }}>
@@ -237,8 +233,6 @@ const styles = StyleSheet.create({
   stationIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryFill },
   stationEyebrow: { color: colors.onSurfaceVariant, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
   stationName: { color: colors.onSurface, fontSize: 14, fontWeight: '900', marginTop: 2 },
-  stationPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.full, backgroundColor: colors.secondaryContainer },
-  stationPillText: { color: colors.primary, fontSize: 10, fontWeight: '900' },
   sectionEyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.9 },
   sectionTitle: { color: colors.onSurface, fontSize: 17, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
   bikeAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.secondaryContainer, alignItems: 'center', justifyContent: 'center' },

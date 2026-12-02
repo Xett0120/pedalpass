@@ -146,6 +146,15 @@ export async function cancelRide(rideId: string): Promise<void> {
   check(await supabase.rpc('cancel_ride', { p_ride_id: rideId }));
 }
 
+export async function recordRideLockTap(rideId: string, action: 'park' | 'return'): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('record_ride_lock_tap', { p_ride_id: rideId, p_action: action });
+    if (error) console.warn('Could not record ride lock request:', error.message);
+  } catch (error) {
+    console.warn('Could not record ride lock request:', error);
+  }
+}
+
 export async function endRide(
   rideId: string,
   condition: 'good' | 'minor' | 'damaged',

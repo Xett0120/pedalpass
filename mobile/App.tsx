@@ -1,5 +1,5 @@
 import React, { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Animated, BackHandler, Easing, Modal, Platform, StyleSheet, View } from 'react-native';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   Alert.alert = (title: string, message?: string, buttons?: any[]) => {
@@ -21,6 +21,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BicycleItem, RideRecord, ScreenType, UserProfile } from './src/types';
+import { fetchSuspensionNotice, offenseNoticeTitle, SuspensionContext, SuspensionNotice, suspensionTitle } from './src/services/suspensionService';
+import { Button, Card, Header, Screen, SuspensionNoticeText, T } from './src/components/ui';
 import { isSupabaseConfigured } from './src/lib/supabase';
 import { completeAppGuide, IdentityDocs, restoreSession, signOut, submitIdentity } from './src/services/authService';
 import * as rideService from './src/services/rideService';
@@ -91,9 +93,54 @@ export default function App() {
   const [pendingEmail, setPendingEmail] = useState(''); // waiting for its 6-digit code
   const [pendingDocs, setPendingDocs] = useState<IdentityDocs | null>(null); // sign-up photos, uploaded after the code
   const [showGuide, setShowGuide] = useState(false);
+  const [suspensionEnd, setSuspensionEnd] = useState<SuspensionNotice | null>(null);
+  const borrowingSuspended = !!suspensionEnd?.ends_at;
+  const [showSuspensionNotice, setShowSuspensionNotice] = useState(false);
+  const [scanCheck, setScanCheck] = useState<'checking' | 'allowed' | 'unavailable'>('checking');
+  const lastSuspensionNotice = useRef<string | null>(null);
   const finishIntro = useCallback(() => setShowIntro(false), []);
 
   const loggedIn = !['login', 'register', 'verify_email', 'verify_identity'].includes(screen);
+
+  useEffect(() => {
+    if (!loggedIn || !profile?.id || showIntro) return;
+    let cancelled = false;
+    let checking = false;
+    const refresh = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const end = await fetchSuspensionNotice();
+        if (cancelled) return;
+        setSuspensionEnd(end);
+        setScanCheck('allowed');
+        const noticeKey = end && (end.ends_at || end.offense_number === 3)
+          ? `${end.offense_number}-${end.ends_at}` : null;
+        if (noticeKey && lastSuspensionNotice.current !== noticeKey) {
+          lastSuspensionNotice.current = noticeKey;
+          setShowSuspensionNotice(true);
+        } else if (!noticeKey) {
+          lastSuspensionNotice.current = null;
+          setShowSuspensionNotice(false);
+        }
+      } catch {
+        if (!cancelled) setScanCheck('unavailable');
+      } finally {
+        checking = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [loggedIn, profile?.id, screen === 'scan', showIntro]);
+
+  const navigate = (next: ScreenType) => {
+    if (next === 'scan' && screen !== 'scan') setScanCheck('checking');
+    setScreen(next);
+  };
 
   // Stay signed in between app launches
   React.useEffect(() => {
@@ -157,6 +204,10 @@ export default function App() {
 
   const logOut = () => {
     signOut();
+    lastSuspensionNotice.current = null;
+    setSuspensionEnd(null);
+    setShowSuspensionNotice(false);
+    setScanCheck('checking');
     cancelRideLimitNotifications().catch(() => {});
     setProfile(null);
     setActiveBike(null);
@@ -292,17 +343,38 @@ export default function App() {
             )}
 
             {loggedIn && profile && (
-              <>
+              <SuspensionContext.Provider value={suspensionEnd}>
+                <Modal transparent visible={showSuspensionNotice && !!suspensionEnd} animationType="fade"
+                  onRequestClose={() => setShowSuspensionNotice(false)}>
+                  <View style={appStyles.suspensionBackdrop} accessibilityViewIsModal>
+                    <Card style={appStyles.suspensionCard}>
+                      <T variant="h2">{suspensionEnd ? offenseNoticeTitle(suspensionEnd) : suspensionTitle}</T>
+                      {suspensionEnd && <T><SuspensionNoticeText notice={suspensionEnd} /></T>}
+                      <Button label="Continue" onPress={() => setShowSuspensionNotice(false)} />
+                    </Card>
+                  </View>
+                </Modal>
                 <AccountScreenTransition key={screen}>
                     {screen === 'home' && (
-                      <HomeScreen user={profile} rides={rides} loading={rideDataLoading} onNavigate={setScreen} activeBike={activeBike} />
+                      <HomeScreen user={profile} rides={rides} loading={rideDataLoading} onNavigate={navigate} activeBike={activeBike} />
                     )}
-                    {screen === 'scan' && (
+                    {screen === 'scan' && (borrowingSuspended || scanCheck !== 'allowed') && (
+                      <Screen header={<Header title="Scan bike" onBack={() => navigate('home')} />}>
+                        <Card>
+                          <T variant="h2">{borrowingSuspended ? suspensionTitle : scanCheck === 'unavailable'
+                            ? 'Borrowing access unavailable' : 'Checking borrowing access'}</T>
+                          <T>{borrowingSuspended && suspensionEnd ? <SuspensionNoticeText notice={suspensionEnd} /> : scanCheck === 'unavailable'
+                            ? 'Could not verify borrowing access. Check your connection and try again.'
+                            : 'Please wait while PedalPass checks your account.'}</T>
+                        </Card>
+                      </Screen>
+                    )}
+                    {screen === 'scan' && !borrowingSuspended && scanCheck === 'allowed' && (
                       <ScanScreen
                         user={profile}
                         bikes={bikes}
                         hasActiveRide={!!activeBike}
-                        onNavigate={setScreen}
+                        onNavigate={navigate}
                         onStartRide={startRide}
                         onBikesChanged={refreshBikes}
                         guideActive={showGuide}
@@ -313,7 +385,8 @@ export default function App() {
                         bike={activeBike}
                         startedAt={rideStartedAt}
                         rideLimitMinutes={rideLimitMinutes}
-                        onNavigate={setScreen}
+                        rideId={activeRideId}
+                        onNavigate={navigate}
                         onEndRide={endRide}
                       />
                     )}
@@ -321,7 +394,7 @@ export default function App() {
                       <RideHistoryScreen
                         user={profile}
                         rides={rides}
-                        onNavigate={setScreen}
+                        onNavigate={navigate}
                         activeBike={activeBike}
                         rideStartedAt={rideStartedAt}
                       />
@@ -331,15 +404,15 @@ export default function App() {
                         user={profile}
                         rides={rides}
                         hasActiveRide={!!activeBike}
-                        onNavigate={setScreen}
+                        onNavigate={navigate}
                         onShowGuide={() => setShowGuide(true)}
                         onLogout={logOut}
                       />
                     )}
                 </AccountScreenTransition>
-                <BottomNavBar current={screen} onNavigate={setScreen} />
-                {showGuide && <AppGuideScreen name={profile.name} onNavigate={setScreen} onComplete={finishGuide} />}
-              </>
+                <BottomNavBar current={screen} onNavigate={navigate} />
+                {showGuide && !borrowingSuspended && !showSuspensionNotice && scanCheck === 'allowed' && <AppGuideScreen name={profile.name} onNavigate={setScreen} onComplete={finishGuide} />}
+              </SuspensionContext.Provider>
             )}
           </>
         )}
@@ -350,4 +423,12 @@ export default function App() {
 
 const appStyles = StyleSheet.create({
   accountScreen: { flex: 1 },
+  suspensionBackdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  suspensionCard: { width: '100%', maxWidth: 420, gap: 16 },
 });
