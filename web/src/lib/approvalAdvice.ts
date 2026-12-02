@@ -1,7 +1,7 @@
 /**
  * Recommendation for an identity approval, from fixed rules over real data (no paid AI):
- * the in-browser face match + student-number reading (identityCheck.ts), the student-number format,
- * and duplicate accounts. It only advises — an admin still approves or rejects.
+ * the in-browser face match, student-number format, and duplicate accounts.
+ * The ID and COR content are reviewed manually by an admin.
  */
 import { CheckResult } from './identityCheck';
 
@@ -57,11 +57,8 @@ export function adviseApproval(rider: Rider, check: CheckResult | null | undefin
       worst('reject');
       reasons.push(check.faceVerdict === 'no_face' ? 'No face found in the ID or selfie' : 'Selfie does not match the ID photo');
     }
-    if (check.idNumberOnId || check.idNumberOnCor) reasons.push('Student No. found on the documents');
-    else {
-      worst('review');
-      reasons.push('Student No. not found on the ID or COR');
-    }
   }
+  worst('review');
+  reasons.push('Check the Student No. and current-semester COR manually');
   return { verdict, reasons };
 }

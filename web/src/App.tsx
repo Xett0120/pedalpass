@@ -28,22 +28,22 @@ import { SettingsScreen } from './components/SettingsScreen';
 import { UserManagementScreen } from './components/UserManagementScreen';
 
 /** `lower`: second sidebar group. `under`: not in the sidebar; highlights that item instead. */
-type NavItem = { id: ScreenType; label: string; icon: string; title: string; subtitle: string; lower?: boolean; under?: ScreenType };
+type NavItem = { id: ScreenType; label: string; icon: string; title: string; lower?: boolean; under?: ScreenType };
 
 /** Sidebar items; `lower` ones sit in the second group (like Settings / Help Center). */
 const NAV: NavItem[] = [
-  { id: 'admin_dashboard', label: 'Dashboard', icon: 'space_dashboard', title: 'Dashboard', subtitle: 'PedalPass at a glance' },
-  { id: 'maintenance', label: 'Reports', icon: 'list_alt', title: 'List of Reports', subtitle: 'Every problem riders and admins reported, open and fixed' },
-  { id: 'maintenance_list', label: 'Maintenance', icon: 'build', title: 'Maintenance List', subtitle: 'Bikes that need maintenance right now' },
-  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes', subtitle: 'Every bike, its status and smart lock' },
-  { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', subtitle: 'Riders, reports, repairs and swaps for this bike', under: 'bikes' },
-  { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals', subtitle: 'Riders waiting for their identity check' },
-  { id: 'users', label: 'Users', icon: 'manage_accounts', title: 'User Management', subtitle: 'User accounts, offenses and borrowing suspensions' },
-  { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics', subtitle: 'Usage trends, comparisons and recommendations' },
-  { id: 'security', label: 'Fleet & Security', icon: 'shield', title: 'Fleet & Security', subtitle: 'Riders on the road and SOS alerts' },
-  { id: 'qr_codes', label: 'QR Codes', icon: 'qr_code_2', title: 'QR Codes', subtitle: 'Print or regenerate bike QR codes', lower: true },
-  { id: 'activity_log', label: 'Activity Log', icon: 'receipt_long', title: 'Activity Log', subtitle: 'Everything that happened in PedalPass', lower: true },
-  { id: 'settings', label: 'Settings', icon: 'settings', title: 'Settings', subtitle: 'Ride policy and system preferences', lower: true },
+  { id: 'admin_dashboard', label: 'Dashboard', icon: 'space_dashboard', title: 'Dashboard' },
+  { id: 'maintenance', label: 'Reports', icon: 'list_alt', title: 'List of Reports' },
+  { id: 'maintenance_list', label: 'Maintenance', icon: 'build', title: 'Maintenance List' },
+  { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes' },
+  { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', under: 'bikes' },
+  { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals' },
+  { id: 'users', label: 'Users', icon: 'manage_accounts', title: 'User Management' },
+  { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics' },
+  { id: 'security', label: 'Fleet & Security', icon: 'shield', title: 'Fleet & Security' },
+  { id: 'qr_codes', label: 'QR Codes', icon: 'qr_code_2', title: 'QR Codes', lower: true },
+  { id: 'activity_log', label: 'Activity Log', icon: 'receipt_long', title: 'Activity Log', lower: true },
+  { id: 'settings', label: 'Settings', icon: 'settings', title: 'Settings', lower: true },
 ];
 
 const HOME: ScreenType = 'admin_dashboard';
@@ -143,7 +143,7 @@ export default function App() {
     navigate(target);
   };
 
-  const current = screen === 'resolution' ? { title: 'Mark as Fixed', subtitle: 'Record what maintenance fixed' } : NAV.find((n) => n.id === screen);
+  const current = screen === 'resolution' ? { title: 'Mark as Fixed' } : NAV.find((n) => n.id === screen);
 
   const navButton = (item: NavItem) => {
     const active =
@@ -202,7 +202,6 @@ export default function App() {
             </button>
             <div className="min-w-0">
               <h1 className="text-lg font-semibold truncate">{current?.title}</h1>
-              {current?.subtitle && <p className="text-xs text-on-surface-variant truncate hidden sm:block">{current.subtitle}</p>}
             </div>
 
             <div className="flex-1" />
