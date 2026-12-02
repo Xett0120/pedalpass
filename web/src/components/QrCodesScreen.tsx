@@ -6,14 +6,15 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
-import { formatTime, loadingText, useQuery } from '../lib/data';
+import { fetchBikes, formatTime, loadingText, useQuery } from '../lib/data';
 
 export type BikeQr = { bike_id: string; payload: string; version: number; updated_at: string };
 
-async function load(): Promise<BikeQr[]> {
-  const { data, error } = await supabase.rpc('bike_qr_codes');
+async function load() {
+  const [{ data, error }, bikes] = await Promise.all([supabase.rpc('bike_qr_codes'), fetchBikes()]);
   if (error) throw error;
-  return data as BikeQr[];
+  const modelByBike = new Map(bikes.map((bike) => [bike.id, bike.model.trim()]));
+  return ((data ?? []) as BikeQr[]).map((code) => ({ ...code, model: modelByBike.get(code.bike_id) ?? '' }));
 }
 
 export const toImage = (payload: string) => QRCode.toDataURL(payload, { width: 320, margin: 2, errorCorrectionLevel: 'M' });
@@ -42,7 +43,7 @@ export async function printCodes(codes: BikeQr[]) {
   win.document.close();
 }
 
-function QrCard({ code, onRegenerate, busy }: { code: BikeQr; onRegenerate: () => void; busy: boolean }) {
+function QrCard({ code, onRegenerate, busy }: { code: BikeQr & { model: string }; onRegenerate: () => void; busy: boolean }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     toImage(code.payload).then(setSrc);
@@ -55,6 +56,7 @@ function QrCard({ code, onRegenerate, busy }: { code: BikeQr; onRegenerate: () =
       </div>
       <div className="text-center">
         <p className="font-extrabold text-on-surface">{code.bike_id}</p>
+        {code.model && <p className="text-xs text-on-surface-variant">{code.model}</p>}
         <p className="text-[11px] text-on-surface-variant">
           Version {code.version} • {formatTime(code.updated_at)}
         </p>
@@ -82,6 +84,14 @@ function QrCard({ code, onRegenerate, busy }: { code: BikeQr; onRegenerate: () =
 export function QrCodesScreen() {
   const { data, error, reload } = useQuery(load);
   const [busy, setBusy] = useState('');
+  const [selectedModel, setSelectedModel] = useState('');
+  const models = new Map<string, string>();
+  for (const code of data ?? []) {
+    const key = code.model.toLowerCase();
+    if (key && !models.has(key)) models.set(key, code.model);
+  }
+  const modelFilter = models.has(selectedModel) ? selectedModel : '';
+  const visibleCodes = (data ?? []).filter((code) => !modelFilter || code.model.toLowerCase() === modelFilter);
 
   const regenerate = async (bikeId: string) => {
     const ok = confirm(
@@ -105,21 +115,36 @@ export function QrCodesScreen() {
             working immediately, so print and attach the new one.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          Model
+          <select value={modelFilter} onChange={(event) => setSelectedModel(event.target.value)}
+            className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2">
+            <option value="">All models</option>
+            {[...models.entries()].sort((left, right) => left[1].localeCompare(right[1])).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+        </label>
         <button
-          onClick={() => data && printCodes(data)}
-          disabled={!data?.length}
+          onClick={() => printCodes(visibleCodes)}
+          disabled={!visibleCodes.length}
           className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
         >
           <span className="material-symbols-outlined text-[18px]">print</span>
-          Print all
+          {modelFilter ? 'Print matching codes' : 'Print all'}
         </button>
+        </div>
       </section>
+      {data && <p aria-live="polite" className="text-sm text-on-surface-variant">
+        {visibleCodes.length} of {data.length} QR codes
+      </p>}
 
       {!data ? (
         <p className="text-xs text-on-surface-variant">{loadingText(error)}</p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {data.map((c) => (
+          {visibleCodes.map((c) => (
             <QrCard key={c.bike_id} code={c} busy={busy === c.bike_id} onRegenerate={() => regenerate(c.bike_id)} />
           ))}
         </div>
