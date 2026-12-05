@@ -58,11 +58,11 @@ const server = http.createServer(async (req, res) => {
     const latencyMs = Date.now() - started;
 
     if (result.reachable) {
-      console.log(`[ESP32 LIVE] ${method} ${url.pathname}${url.search} -> ${result.status} (${latencyMs}ms)`);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ...result.data, ok: result.data?.ok ?? true, hardware: true, latencyMs }));
+      console.log(`[ESP32 LIVE] ${method} ${url.pathname} -> ${result.status} (${latencyMs}ms)`);
+      res.writeHead(result.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ...result.data, hardware: true, latencyMs }));
     } else {
-      console.log(`[ESP32 OFFLINE/SIM] ${method} ${url.pathname}${url.search} -> Simulated fallback`);
+      console.log(`[ESP32 OFFLINE/SIM] ${method} ${url.pathname} -> Simulated fallback`);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

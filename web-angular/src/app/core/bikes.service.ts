@@ -23,7 +23,11 @@ export class BikesService {
   }
 
   add(input: BikeInput): Observable<Bike> {
-    return this.api.insert<Bike>('bikes', { ...input, station: STATION, bay: 'N/A', status: 'available' });
+    return this.api.rpc<Bike>('add_or_restore_bike', {
+      p_bike_id: input.id,
+      p_model: input.model,
+      p_node_id: input.node_id,
+    });
   }
 
   update(id: string, changes: Partial<BikeInput>): Observable<Bike> {

@@ -155,22 +155,26 @@ export async function recordRideLockTap(rideId: string, action: 'park' | 'return
   }
 }
 
-export async function endRide(
+export async function syncRideReturn(
   rideId: string,
-  condition: 'good' | 'minor' | 'damaged',
   feedback: InspectionResult,
 ): Promise<RideRecord> {
-  return toRide(
-    check<RideRow>(
-      await supabase.rpc('end_ride_with_feedback', {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const row = check<RideRow>(
+      await supabase.rpc('sync_ride_return', {
         p_ride_id: rideId,
-        p_condition: condition,
         p_feedback_problems: feedback.problems,
         p_feedback_note: feedback.note.trim() || null,
         p_feedback_unsafe: feedback.unsafe,
-      }),
-    ),
-  );
+      }).abortSignal(controller.signal),
+    );
+    if (row?.id !== rideId) throw new Error('The server did not confirm this ride return.');
+    return toRide(row);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export type IssueReport = {

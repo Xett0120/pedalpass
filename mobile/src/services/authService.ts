@@ -84,7 +84,8 @@ export async function loadProfile(userId: string): Promise<UserProfile> {
 
 /** The signed-in user from the saved session, or null. */
 export async function restoreSession(): Promise<UserProfile | null> {
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
   const user = data.session?.user;
   return user ? loadProfile(user.id) : null;
 }

@@ -271,14 +271,10 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
     if (problem) return;
     setSaving(true);
     setError('');
-    const { error: err } = await supabase.from('bikes').insert({
-      id,
-      model: model.trim() || 'DYCI Campus Cruiser',
-      range_km: 0,
-      station: STATION,
-      bay: 'N/A',
-      status: 'available',
-      node_id: lock.trim(),
+    const { error: err } = await supabase.rpc('add_or_restore_bike', {
+      p_bike_id: id,
+      p_model: model.trim() || 'DYCI Campus Cruiser',
+      p_node_id: lock.trim(),
     });
     if (err) {
       setSaving(false);
@@ -353,7 +349,7 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
               <input value={model} onChange={(e) => setModel(e.target.value)} className={field} />
             </label>
             <p className="text-xs text-on-surface-variant">
-              Station: {STATION}. The bike starts as Available.
+              Station: {STATION}
             </p>
             {(problem || error) && <p className="text-sm text-error">{error || problem}</p>}
             <button

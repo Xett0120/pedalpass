@@ -9,7 +9,7 @@ This repository includes the full software and hardware stack:
 | Folder / File | Who uses it | Built with | How to open |
 |---|---|---|---|
 | `firmware/` | **ESP32 Smart Bike Lock PCB**: 4-state lock controller, dual servos (`MG996R` + `SG90`), 3 status LEDs (`GPIO 21/22/23`), piezo buzzer (`GPIO 19`), `Bike01_Lock` SoftAP (`192.168.4.1`) | PlatformIO (`esp32dev`, Arduino C++) | Open **`pedalpass.code-workspace`** in VS Code (PlatformIO IDE) |
-| `mobile/` | **Students & faculty**: scan/upload QR, unlock bike, mid-ride temporary park lock, return, history, report issue | Expo (React Native + Expo Web), SDK 58 | **[http://localhost:8081](http://localhost:8081)** in Browser or **Expo Go** on your phone |
+| `mobile/` | **Students & faculty**: scan QR, unlock bike, mid-ride temporary park lock, return, history, report issue | Expo (React Native + Expo Web), SDK 58 | **[http://localhost:8081](http://localhost:8081)** in Browser or **Expo Go** on your phone |
 | `web/` | **Admins (React)**: identity approvals, fleet, QR codes, SOS alerts, repairs, parts | React + Vite + Tailwind | **[http://localhost:3000](http://localhost:3000)** |
 | `web-angular/` | **Admins (Angular 22)**: full admin portal in Angular 22 | Angular 22 | **[http://localhost:4200](http://localhost:4200)** |
 | `esp32-bridge.mjs` | **Wi-Fi Hardware Bridge**: forwards lock commands from `mobile/` to the physical ESP32 (`http://192.168.4.1`) with automatic simulated fallback | Node.js HTTP Bridge | `http://localhost:3001` (started by `start-all.bat`) |
@@ -34,20 +34,19 @@ Open a terminal in VS Code:
 ```powershell
 cd mobile
 npm install
-npx expo start
+npm start
 ```
 
 - A QR code appears in the terminal. Open **Expo Go** on your phone → **Scan QR code**.
 - Phone and laptop must be on the **same Wi-Fi**.
 - If it won't connect (school Wi-Fi often blocks it), use:
-  `npx expo start --tunnel`
+  `npm run tunnel`
 - After editing code, save the file; the app reloads on your phone. Press `r` in the terminal to reload manually.
 
-**Try the flow:** Sign In → Scan (allow camera) → scan `test-qr-codes/BP-001.png` from your laptop screen
-(or tap a demo bike button / "Enter Code") → Unlock → Active Ride → End Ride → History.
+**Try the flow:** Sign In → Scan (allow camera) → scan `test-qr-codes/BP-001.png` from your laptop screen → Unlock → Active Ride → End Ride → History.
 
-> If Expo Go says the project's SDK is not supported, update Expo Go from the Play Store.
-> This project uses **Expo SDK 58**.
+> This project uses **Expo SDK 58**. If Expo Go reports an SDK mismatch, install the compatible version from [Expo Go downloads](https://expo.dev/go).
+> If Metro reports `EINVAL: invalid argument, readlink` in a OneDrive checkout, use a checkout outside OneDrive and install dependencies there.
 
 ## 2) Run the staff web portal
 
@@ -122,15 +121,40 @@ Build for hosting: `npm run build` → upload the `web/dist` folder (Firebase Ho
       can then remove a bike (a never-used bike is deleted; one with rides or reports is retired so its history stays,
       and its QR code stops working). Bikes at **20% lock battery or lower** show as **Unavailable** and can't be borrowed.
       Both apps hide removed bikes, so run 011 before using the updated apps.
+   8. **Configurable ride limit.** Run `supabase/migrations/012_configurable_ride_limit.sql`. Admins can then open
+      **Settings** in the React web portal and choose a ride limit from 15 to 240 minutes. Each new ride saves the
+      current limit, and the mobile app uses it for the timer and the 10-, 5-, and 1-minute reminders.
+   9. **New-account mobile guide.** Run `supabase/migrations/013_mobile_app_guide.sql`. Accounts created afterward
+      see a one-time four-step mobile walkthrough after approval. Completion is saved to the account across devices;
+      riders can replay the guide later from **Profile → How to use PedalPass**.
    - Free projects pause after ~1 week with no activity — open the dashboard before a demo.
    - Remaining work: replace the `// TODO:` comments in the code (search for `TODO` in VS Code).
-2. **Real smart lock (Bluetooth)** — Expo Go cannot use Bluetooth. When the ESP32 lock is ready:
+2. **ESP32 Wi-Fi, Bluetooth and delayed return sync.** Apply all Supabase migrations through
+   `supabase/migrations/025_queued_return_maintenance_trigger.sql`. Build/upload the PlatformIO firmware in
+   `firmware/`. For the Arduino IDE sketch, use Arduino ESP32 core 3.3.12 and the **Huge APP** partition.
+   Build and install the native mobile app to use Bluetooth.
    ```powershell
    cd mobile
-   npx expo install expo-dev-client react-native-ble-plx
-   npx expo run:android      # needs Android Studio, or use: npx eas-cli build --profile development
+   npm ci
+   npx expo prebuild --platform android --no-install
+   npx expo run:android
    ```
-   Then replace the fake functions in `mobile/src/services/lockService.ts`. No screen changes needed.
+   On Windows, use a short checkout path such as `C:\pedalpass` if Ninja reports a file path longer than 260 characters.
+   - While idle, the ESP32 makes both connection options discoverable. A Wi-Fi connection
+     to `Bike01_Lock` stops Bluetooth discovery and blocks Bluetooth connections. A Bluetooth
+     connection shuts down the lock's Wi-Fi hotspot. Disconnect from the current connection to
+     free the lock for the other method.
+   - The app tries the Wi-Fi route first, then looks for the bike over Bluetooth. On first
+     Bluetooth use, enter the bike's six-digit passkey shown in the ESP32 serial monitor
+     at 115200 baud. Expo Go and the web build use the Wi-Fi route.
+   - Starting a ride requires internet access for account and bike authorization. Parking,
+     resuming and returning an already-authorized ride use the nearby ESP32. Once the
+     lock confirms the return, the app saves the return and feedback on the phone.
+   - To test delayed delivery, disable the phone's internet while retaining its local
+     connection to the lock. Return the bike and check for **Return pending**. Restore
+     internet and open PedalPass. The return should appear once in My Rides, and feedback
+     that reports a problem should create one maintenance ticket through the database trigger. Supabase records the
+     official end time when it receives the return.
 3. **Usability testing** with students (SUS / ISO 25010 questionnaire) for your study.
 
 ## Project structure
@@ -140,7 +164,7 @@ mobile/
   App.tsx                     screen switching + app state (rides, bikes)
   src/screens/                Login, Register, Home, Scan, ActiveRide, RideHistory, ReportIssue
   src/components/             UI kit (ui.tsx), Icon, PedalPassLogo, BottomNavBar
-  src/services/lockService.ts SIMULATED smart lock (replace with BLE later)
+  src/services/lockService.ts ESP32 commands over Wi-Fi or Bluetooth
   src/data/mockData.ts        sample users, bikes, rides
   src/theme.ts                DYCI colors
 web/

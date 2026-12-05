@@ -1,5 +1,5 @@
 import React, { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, BackHandler, Easing, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Animated, AppState, BackHandler, Easing, Modal, Platform, StyleSheet, View } from 'react-native';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   Alert.alert = (title: string, message?: string, buttons?: any[]) => {
@@ -26,6 +26,8 @@ import { Button, Card, Header, Screen, SuspensionNoticeText, T } from './src/com
 import { isSupabaseConfigured } from './src/lib/supabase';
 import { completeAppGuide, IdentityDocs, restoreSession, signOut, submitIdentity } from './src/services/authService';
 import * as rideService from './src/services/rideService';
+import { clearLockSession } from './src/services/lockService';
+import { clearPendingReturn, PendingReturn, readPendingReturn, savePendingReturn } from './src/services/returnQueue';
 import { colors } from './src/theme';
 import { BottomNavBar } from './src/components/BottomNavBar';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -85,6 +87,7 @@ export default function App() {
   const [bikes, setBikes] = useState<BicycleItem[]>([]);
   const [activeBike, setActiveBike] = useState<BicycleItem | null>(null);
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
+  const [pendingReturn, setPendingReturn] = useState<PendingReturn | null>(null);
   const [rideStartedAt, setRideStartedAt] = useState<number | null>(null);
   const [rideLimitMinutes, setRideLimitMinutes] = useState(45);
   const [rides, setRides] = useState<RideRecord[]>([]);
@@ -98,6 +101,7 @@ export default function App() {
   const [showSuspensionNotice, setShowSuspensionNotice] = useState(false);
   const [scanCheck, setScanCheck] = useState<'checking' | 'allowed' | 'unavailable'>('checking');
   const lastSuspensionNotice = useRef<string | null>(null);
+  const restoreOnLaunch = useRef(true);
   const finishIntro = useCallback(() => setShowIntro(false), []);
 
   const loggedIn = !['login', 'register', 'verify_email', 'verify_identity'].includes(screen);
@@ -143,17 +147,41 @@ export default function App() {
   };
 
   // Stay signed in between app launches
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    restoreSession()
-      .then((p) => {
-        if (p) signedIn(p);
-      })
-      .catch(() => {});
-  }, []);
+  useEffect(() => {
+    if (!isSupabaseConfigured || !restoreOnLaunch.current || screen !== 'login') return;
+    let cancelled = false;
+    let checking = false;
+    const restore = async () => {
+      if (cancelled || checking || !restoreOnLaunch.current) return;
+      if (AppState.currentState && AppState.currentState !== 'active') return;
+      checking = true;
+      try {
+        const restored = await restoreSession();
+        if (!cancelled && restoreOnLaunch.current) {
+          restoreOnLaunch.current = false;
+          if (restored) signedIn(restored);
+        }
+      } catch {
+        // A saved session can be restored after the phone reconnects.
+      } finally {
+        checking = false;
+      }
+    };
+    void restore();
+    const timer = setInterval(restore, 5000);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void restore();
+    });
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      appState.remove();
+    };
+  }, [screen]);
 
   // Riders must pass the identity check (school ID + COR + selfie) before using the app
   const signedIn = (p: UserProfile) => {
+    restoreOnLaunch.current = false;
     setProfile(p);
     const approved = !p.verificationStatus || p.verificationStatus === 'approved';
     setScreen(approved ? 'home' : 'verify_identity');
@@ -210,6 +238,7 @@ export default function App() {
     setScanCheck('checking');
     cancelRideLimitNotifications().catch(() => {});
     setProfile(null);
+    setPendingReturn(null);
     setActiveBike(null);
     setActiveRideId(null);
     setRideStartedAt(null);
@@ -279,47 +308,68 @@ export default function App() {
     scheduleRideLimitNotifications(ride.rideId, bike.id, ride.startedAt, ride.limitMinutes).catch(() => {});
   };
 
-  /**
-   * Ends the ride with the rider's experience feedback, then sends reported problems to maintenance.
-   * Returns false when the ride could not be closed (it stays active).
-   */
-  const endRide = async (inspection: InspectionResult): Promise<boolean> => {
-    if (!activeBike || !rideStartedAt || !activeRideId || !profile) return false;
-    const condition = inspection.unsafe ? 'damaged' : inspection.problems.length ? 'minor' : 'good';
-    let record: RideRecord;
-    try {
-      record = await rideService.endRide(activeRideId, condition, inspection);
-    } catch (e) {
-      Alert.alert('Could not end ride', `${(e as Error).message}\nCheck your internet connection and try again.`);
-      return false;
-    }
-    const bike = activeBike;
-    setRides((prev) => [record, ...prev]);
-    setBikeStatus(bike.id, condition === 'damaged' ? 'maintenance' : condition === 'minor' ? 'inspection' : 'available');
-    setActiveBike(null);
-    setActiveRideId(null);
-    setRideStartedAt(null);
-    setRideLimitMinutes(45);
+  const queueReturn = async (inspection: InspectionResult) => {
+    if (!activeRideId || !profile) throw new Error('The active ride could not be found.');
+    const pending = { rideId: activeRideId, inspection };
+    await savePendingReturn(profile.id, pending);
+    setPendingReturn(pending);
     cancelRideLimitNotifications().catch(() => {});
-
-    if (inspection.problems.length > 0) {
-      // Experience feedback is the rider's way to report a problem, so offer a retry if sending fails.
-      const send = async () => {
-        try {
-          const ticket = await rideService.reportInspection(profile, bike, 'return', inspection, false);
-          Alert.alert('Ride ended', `Ticket ${ticket.id} was sent to maintenance. Thank you for reporting!`);
-        } catch (e) {
-          Alert.alert('Ride ended, report not sent', `${(e as Error).message}\nCheck your internet connection.`, [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Try again', onPress: send },
-          ]);
-        }
-      };
-      await send();
-    }
-    refreshBikes(); // the database may hold the bike back for an open ticket even after a good return
-    return true;
+    setScreen('ride_history');
   };
+
+  const returnSync = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    const userId = profile?.id;
+    if (!userId || !loggedIn || rideDataLoading) return;
+    let cancelled = false;
+
+    const sync = async () => {
+      if (cancelled || (AppState.currentState && AppState.currentState !== 'active')) return;
+      if (returnSync.current) return;
+      const attempt = (async () => {
+        const pending = await readPendingReturn(userId);
+        if (cancelled || !pending) return;
+        setPendingReturn((current) => current?.rideId === pending.rideId ? current : pending);
+        if (pending.rideId === activeRideId) cancelRideLimitNotifications().catch(() => {});
+        const record = await rideService.syncRideReturn(pending.rideId, pending.inspection);
+        if (cancelled) return;
+        await clearPendingReturn(userId);
+        await clearLockSession(pending.rideId).catch(() => {});
+        if (cancelled) return;
+        setPendingReturn(null);
+        setRides((current) => [record, ...current.filter((ride) => ride.id !== record.id)]);
+        if (pending.rideId === activeRideId) {
+          setActiveBike(null);
+          setActiveRideId(null);
+          setRideStartedAt(null);
+          setRideLimitMinutes(45);
+          setScreen((current) => current === 'active_ride' ? 'ride_history' : current);
+        }
+        rideService.fetchBikes().then((fresh) => {
+          if (!cancelled) setBikes(fresh);
+        }).catch(() => {});
+      })();
+      returnSync.current = attempt;
+      try {
+        await attempt;
+      } catch {
+        // Keep the saved return and retry when the app is active.
+      } finally {
+        returnSync.current = null;
+      }
+    };
+
+    void sync();
+    const timer = setInterval(sync, 5000);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void sync();
+    });
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      appState.remove();
+    };
+  }, [activeRideId, loggedIn, profile?.id, rideDataLoading]);
 
   return (
     <SafeAreaProvider>
@@ -344,6 +394,12 @@ export default function App() {
 
             {loggedIn && profile && (
               <SuspensionContext.Provider value={suspensionEnd}>
+                {pendingReturn && (
+                  <View accessibilityLiveRegion="polite" style={{ padding: 12 }}>
+                    <T variant="label">Bike locked · Return pending</T>
+                    <T variant="small">Your return and feedback are saved on this phone. They’ll sync when internet access is available.</T>
+                  </View>
+                )}
                 <Modal transparent visible={showSuspensionNotice && !!suspensionEnd} animationType="fade"
                   onRequestClose={() => setShowSuspensionNotice(false)}>
                   <View style={appStyles.suspensionBackdrop} accessibilityViewIsModal>
@@ -356,7 +412,7 @@ export default function App() {
                 </Modal>
                 <AccountScreenTransition key={screen}>
                     {screen === 'home' && (
-                      <HomeScreen user={profile} rides={rides} loading={rideDataLoading} onNavigate={navigate} activeBike={activeBike} />
+                      <HomeScreen user={profile} rides={rides} loading={rideDataLoading} onNavigate={navigate} activeBike={pendingReturn ? null : activeBike} />
                     )}
                     {screen === 'scan' && (borrowingSuspended || scanCheck !== 'allowed') && (
                       <Screen header={<Header title="Scan bike" onBack={() => navigate('home')} />}>
@@ -387,7 +443,8 @@ export default function App() {
                         rideLimitMinutes={rideLimitMinutes}
                         rideId={activeRideId}
                         onNavigate={navigate}
-                        onEndRide={endRide}
+                        returnPending={pendingReturn?.rideId === activeRideId}
+                        onEndRide={queueReturn}
                       />
                     )}
                     {screen === 'ride_history' && (
@@ -395,8 +452,8 @@ export default function App() {
                         user={profile}
                         rides={rides}
                         onNavigate={navigate}
-                        activeBike={activeBike}
-                        rideStartedAt={rideStartedAt}
+                        activeBike={pendingReturn ? null : activeBike}
+                        rideStartedAt={pendingReturn ? null : rideStartedAt}
                       />
                     )}
                     {screen === 'profile' && (

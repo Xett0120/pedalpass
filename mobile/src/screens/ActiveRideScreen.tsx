@@ -5,7 +5,7 @@ import { colors, radius } from '../theme';
 import { Icon } from '../components/Icon';
 import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
 import { InspectionResult, RideExperienceSheet } from '../components/InspectionSheet';
-import { confirmLocked, getLockLightState, LockLightState, resumeRideBike, tempLockBike } from '../services/lockService';
+import { confirmLocked, getLockStatus, LockLightState, LockTransport, resumeRideBike, tempLockBike } from '../services/lockService';
 import { recordRideLockTap } from '../services/rideService';
 
 const RETURN_STATION = 'Elida Covered Court';
@@ -22,8 +22,8 @@ type Props = {
   rideLimitMinutes: number;
   rideId: string | null;
   onNavigate: (screen: ScreenType) => void;
-  /** Ends the ride and sends any problems to maintenance. Resolves false if the ride could not be ended. */
-  onEndRide: (inspection: InspectionResult) => Promise<boolean>;
+  returnPending: boolean;
+  onEndRide: (inspection: InspectionResult) => Promise<void>;
 };
 
 const pad = (n: number) => n.toString().padStart(2, '0');
@@ -74,23 +74,27 @@ function LockLightIndicator({ state, children }: { state: LockLightState; childr
   );
 }
 
-export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, onNavigate, onEndRide }: Props) {
+export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, returnPending, onNavigate, onEndRide }: Props) {
   const [now, setNow] = useState(Date.now());
   const [docking, setDocking] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const [tempLocked, setTempLocked] = useState(false);
   const [parkBusy, setParkBusy] = useState(false);
   const [lockConfirmed, setLockConfirmed] = useState(false);
+  const [lockTransport, setLockTransport] = useState<LockTransport | null>(null);
+  const [returnedRideId, setReturnedRideId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setTempLocked(false);
     setLockConfirmed(false);
+    setLockTransport(null);
     if (bike) {
-      getLockLightState(bike).then((state) => {
-        if (cancelled || !state) return;
-        setTempLocked(state === 'stop');
-        setLockConfirmed(state === 'locked');
+      getLockStatus(bike).then((status) => {
+        if (cancelled || !status) return;
+        setLockTransport(status.transport);
+        setTempLocked(status.light === 'stop');
+        setLockConfirmed(status.light === 'locked');
       });
     }
     return () => {
@@ -103,23 +107,17 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, on
     setParkBusy(true);
     try {
       if (!tempLocked) {
-        if (rideId) await recordRideLockTap(rideId, 'park');
-        const res = await tempLockBike(bike);
-        if (!res.ok) {
-          Alert.alert('Could not park bike', res.message);
-          return;
-        }
+        setLockTransport(await tempLockBike(bike, rideId));
+        if (rideId) void recordRideLockTap(rideId, 'park');
         setTempLocked(true);
         setLockConfirmed(false);
       } else {
-        const res = await resumeRideBike(bike);
-        if (!res.ok) {
-          Alert.alert('Could not resume ride', res.message);
-          return;
-        }
+        setLockTransport(await resumeRideBike(bike, rideId));
         setTempLocked(false);
         setLockConfirmed(false);
       }
+    } catch (error) {
+      Alert.alert(tempLocked ? 'Could not resume ride' : 'Could not park bike', (error as Error).message);
     } finally {
       setParkBusy(false);
     }
@@ -149,23 +147,23 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, on
 
   const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
   const overLimit = elapsed >= rideLimitMinutes * 60;
-  const lightState: LockLightState = lockConfirmed ? 'locked' : tempLocked ? 'stop' : 'go';
+  const lightState: LockLightState = returnPending || lockConfirmed ? 'locked' : tempLocked ? 'stop' : 'go';
 
   const endRide = async (inspection: InspectionResult) => {
     setDocking(true);
+    let confirmed = returnedRideId !== null && returnedRideId === rideId;
     try {
-      if (rideId) await recordRideLockTap(rideId, 'return');
-      const locked = await confirmLocked(bike);
-      if (!locked) {
-        setLockConfirmed(false);
-        setInspecting(false);
-        Alert.alert('Lock not closed', 'Close the smart lock fully, then try again.');
-        return;
+      if (!confirmed) {
+        setLockTransport(await confirmLocked(bike, rideId));
+        confirmed = true;
+        setReturnedRideId(rideId);
       }
       setLockConfirmed(true);
-      if (!(await onEndRide(inspection))) return;
+      await onEndRide(inspection);
       setInspecting(false);
-      onNavigate('ride_history');
+    } catch (error) {
+      setInspecting(false);
+      Alert.alert(confirmed ? 'Bike locked, return needs retry' : 'Could not confirm return', (error as Error).message);
     } finally {
       setDocking(false);
     }
@@ -198,6 +196,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, on
       </Card>
 
       <LockLightIndicator state={lightState}>
+        {lockTransport && <T variant="tiny">Last lock connection · {lockTransport}</T>}
         <Button
           label={
             parkBusy
@@ -211,14 +210,14 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, on
           icon={tempLocked ? 'lock_open' : 'pause_circle_filled'}
           variant={tempLocked ? 'primary' : 'outline'}
           loading={parkBusy}
-          disabled={lockConfirmed || docking}
+          disabled={returnPending || lockConfirmed || docking}
           onPress={toggleTempLock}
         />
         <Button
-          label={docking ? 'Checking lock & syncing...' : 'End Ride & Lock Bicycle'}
+          label={returnPending ? 'Return Pending' : docking ? 'Confirming Lock…' : 'End Ride & Lock Bicycle'}
           icon="lock"
           loading={docking}
-          disabled={parkBusy}
+          disabled={parkBusy || returnPending}
           onPress={() => setInspecting(true)}
         />
       </LockLightIndicator>
