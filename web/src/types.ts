@@ -9,7 +9,6 @@ export type ScreenType =
   | 'maintenance'
   | 'resolution'
   | 'admin_dashboard'
-  | 'verifications'
   | 'users'
   | 'qr_codes'
   | 'activity_log'

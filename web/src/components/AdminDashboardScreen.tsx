@@ -152,7 +152,7 @@ function Dashboard({
       </Card>
 
       {/* Riders */}
-      <Card className="xl:col-span-8" icon="group" title="Riders" link={{ label: 'Approvals', onClick: () => onNavigate('verifications') }}>
+      <Card className="xl:col-span-8" icon="group" title="Riders" link={{ label: 'Student Records', onClick: () => onNavigate('users') }}>
         <p className="text-xs text-on-surface-variant -mt-2 mb-4">{riders.length} registered riders</p>
         <div className="flex items-center gap-6">
           <div className="flex-1 space-y-4">

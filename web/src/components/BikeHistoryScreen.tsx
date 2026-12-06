@@ -273,7 +273,7 @@ type RiderProfile = {
 
 const VERIFICATION_LABEL: Record<string, { text: string; tone: string }> = {
   approved: { text: 'Approved', tone: 'bg-success-container text-success' },
-  pending_review: { text: 'Waiting for approval', tone: 'bg-tertiary-container text-tertiary' },
+  pending_review: { text: 'Verification incomplete', tone: 'bg-tertiary-container text-tertiary' },
   rejected: { text: 'Rejected', tone: 'bg-error-container text-error' },
   needs_documents: { text: 'Documents not sent', tone: 'bg-surface-container-high text-on-surface-variant' },
 };

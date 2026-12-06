@@ -24,10 +24,10 @@ const DOCS = [
   { file: 'cor.jpg', label: 'COR' },
 ] as const;
 
-type ManualChecks = { name: boolean; schoolId: boolean; currentCor: boolean; enrolled: boolean; selfie: boolean };
-const EMPTY_CHECKS: ManualChecks = { name: false, schoolId: false, currentCor: false, enrolled: false, selfie: false };
+type ManualChecks = { idReadable: boolean; name: boolean; schoolId: boolean; currentCor: boolean; enrolled: boolean; selfie: boolean };
+const EMPTY_CHECKS: ManualChecks = { idReadable: false, name: false, schoolId: false, currentCor: false, enrolled: false, selfie: false };
 const REJECTION_REASONS = [
-  'School ID photo is blurry or unreadable',
+  'Retake the school ID photo. Show the full front with the student number and face clearly visible.',
   'COR photo is blurry or incomplete',
   'COR is not for the current semester',
   'Student No. does not match the documents',
@@ -125,14 +125,12 @@ export const VerificationsScreen: React.FC = () => {
   const checklistFor = (rider: Pending) => manualChecks[rider.id] ?? EMPTY_CHECKS;
   const checklistComplete = (rider: Pending) => {
     const item = checklistFor(rider);
-    return rider.member_type === 'faculty' ? item.name && item.schoolId : item.name && item.schoolId && item.currentCor && item.enrolled && item.selfie;
+    return item.idReadable && item.name && item.schoolId &&
+      (rider.member_type === 'faculty' || (item.currentCor && item.enrolled && item.selfie));
   };
   const toggleManualCheck = (id: string, key: keyof ManualChecks) =>
     setManualChecks((current) => ({ ...current, [id]: { ...(current[id] ?? EMPTY_CHECKS), [key]: !(current[id] ?? EMPTY_CHECKS)[key] } }));
-  const checkAllFor = (rider: Pending) => {
-    const checks = { name: true, schoolId: true, currentCor: rider.member_type !== 'faculty', enrolled: rider.member_type !== 'faculty', selfie: rider.member_type !== 'faculty' };
-    setManualChecks((current) => ({ ...current, [rider.id]: checks }));
-  };
+
 
   const visibleRiders = pending;
 
@@ -268,13 +266,10 @@ export const VerificationsScreen: React.FC = () => {
               <input
                 type="checkbox"
                 checked={selected.has(rider.id)}
-                onChange={(event) => {
-                  if (event.target.checked) checkAllFor(rider);
-                  toggle(rider.id);
-                }}
+                onChange={() => toggle(rider.id)}
                 className="w-4 h-4 mt-1 rounded text-primary-light"
-                aria-label={`Select ${rider.name} and confirm all checklist items`}
-                title="Select request and confirm all checklist items"
+                aria-label={`Select ${rider.name}`}
+                title="Select request"
               />
               <div className="flex-1 min-w-0">
                 <p className="font-extrabold">{rider.name}</p>
@@ -316,7 +311,6 @@ export const VerificationsScreen: React.FC = () => {
               rider={rider}
               checks={checklistFor(rider)}
               onToggle={(key) => toggleManualCheck(rider.id, key)}
-              onCheckAll={() => checkAllFor(rider)}
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -327,7 +321,7 @@ export const VerificationsScreen: React.FC = () => {
                     <figcaption className="text-[11px] font-bold text-on-surface-variant">{d.label}</figcaption>
                     {url ? (
                       <button onClick={() => setZoom(url)} className="block w-full" aria-label={`Enlarge ${d.label}`}>
-                        <img src={url} alt={d.label} className="w-full h-48 object-cover rounded-lg border border-outline-variant/60 bg-surface-container" />
+                        <img src={url} alt={d.label} className="w-full h-48 object-contain rounded-lg border border-outline-variant/60 bg-surface-container" />
                       </button>
                     ) : (
                       <div className="w-full h-48 rounded-lg bg-surface-container flex items-center justify-center text-xs text-on-surface-variant">
@@ -403,18 +397,19 @@ export const VerificationsScreen: React.FC = () => {
   );
 };
 
-function ReviewChecklist({ rider, checks, onToggle, onCheckAll }: {
+function ReviewChecklist({ rider, checks, onToggle }: {
   rider: Pending;
   checks: ManualChecks;
   onToggle: (key: keyof ManualChecks) => void;
-  onCheckAll: () => void;
 }) {
   const items: { key: keyof ManualChecks; text: string }[] = rider.member_type === 'faculty'
     ? [
+        { key: 'idReadable', text: 'Full front of the ID is clear and readable' },
         { key: 'name', text: 'Name matches the ID' },
         { key: 'schoolId', text: 'Employee / school ID number matches' },
       ]
     : [
+        { key: 'idReadable', text: 'Full ID is visible and the number and face are clear' },
         { key: 'name', text: 'Name matches the ID and COR' },
         { key: 'schoolId', text: 'Student No. matches the ID and COR' },
         { key: 'currentCor', text: 'COR is for the current semester' },
@@ -428,10 +423,6 @@ function ReviewChecklist({ rider, checks, onToggle, onCheckAll }: {
         <p className="text-xs font-extrabold flex items-center gap-1"><span className="material-symbols-outlined text-[16px]">fact_check</span>Manual document checklist</p>
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold text-on-surface-variant">{done}/{items.length} checked</span>
-          <button type="button" disabled={done === items.length} onClick={onCheckAll}
-            className="rounded-lg border border-outline-variant px-2 py-1 text-xs font-semibold hover:bg-surface-container disabled:opacity-50">
-            Check all
-          </button>
         </div>
       </div>
       <div className="grid sm:grid-cols-2 gap-2">

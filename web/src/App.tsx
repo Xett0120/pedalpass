@@ -1,6 +1,6 @@
 /**
  * PedalPass — Admin Web Portal (dark dashboard layout: left sidebar + top bar)
- * For PedalPass admins: identity approvals, reports and the maintenance list, fleet & SOS alerts,
+ * For PedalPass admins: student records, reports and the maintenance list, fleet & SOS alerts,
  * bike history, QR codes and analytics. Riders (students and faculty/staff) use the mobile app (../mobile).
  * Maintenance has no account: the admin contacts them and marks bikes fixed.
  * Every screen reads live data from Supabase (src/lib/data.ts).
@@ -22,7 +22,6 @@ import { ActivityLogScreen } from './components/ActivityLogScreen';
 import { AnalyticsScreen } from './components/AnalyticsScreen';
 import { WorkOrderResolutionScreen } from './components/WorkOrderResolutionScreen';
 import { AdminDashboardScreen } from './components/AdminDashboardScreen';
-import { VerificationsScreen } from './components/VerificationsScreen';
 import { QrCodesScreen } from './components/QrCodesScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { UserManagementScreen } from './components/UserManagementScreen';
@@ -37,8 +36,7 @@ const NAV: NavItem[] = [
   { id: 'maintenance_list', label: 'Maintenance', icon: 'build', title: 'Maintenance List' },
   { id: 'bikes', label: 'Bikes', icon: 'pedal_bike', title: 'Bikes' },
   { id: 'bike_history', label: 'Bike History', icon: 'history', title: 'Bike History', under: 'bikes' },
-  { id: 'verifications', label: 'Approvals', icon: 'how_to_reg', title: 'Identity Approvals' },
-  { id: 'users', label: 'Users', icon: 'manage_accounts', title: 'User Management' },
+  { id: 'users', label: 'Student Records', icon: 'manage_accounts', title: 'Student Records' },
   { id: 'analytics', label: 'Analytics', icon: 'monitoring', title: 'Analytics' },
   { id: 'security', label: 'Fleet & Security', icon: 'shield', title: 'Fleet & Security' },
   { id: 'qr_codes', label: 'QR Codes', icon: 'qr_code_2', title: 'QR Codes', lower: true },
@@ -279,7 +277,6 @@ export default function App() {
             />
           )}
 
-          {screen === 'verifications' && <VerificationsScreen />}
 
           {screen === 'users' && <UserManagementScreen />}
 

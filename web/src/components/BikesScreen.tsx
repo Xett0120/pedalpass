@@ -34,13 +34,39 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
   const { data: bikes, error, reload } = useQuery(fetchBikes);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<BicycleItem | null>(null);
+  const [selectedModel, setSelectedModel] = useState('');
 
   if (!bikes) return <p className="px-4 lg:px-8 py-6 text-sm text-on-surface-variant">{loadingText(error)}</p>;
 
+  const models = new Map<string, string>();
+  for (const bike of bikes) {
+    const label = bike.model.trim();
+    const key = label.toLowerCase();
+    if (label && !models.has(key)) models.set(key, label);
+  }
+  const modelFilter = models.has(selectedModel) ? selectedModel : '';
+  const visibleBikes = modelFilter ? bikes.filter((bike) => bike.model.trim().toLowerCase() === modelFilter) : bikes;
+
   return (
     <div className="px-4 lg:px-8 py-6 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-on-surface-variant">{bikes.length} bikes at {STATION}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-on-surface-variant" aria-live="polite">
+          {modelFilter ? `${visibleBikes.length} of ${bikes.length}` : bikes.length} bikes at {STATION}
+        </p>
+        <label className="flex items-center gap-2 text-sm sm:ml-auto">
+          <span>Model</span>
+          <select value={modelFilter} onChange={(event) => setSelectedModel(event.target.value)}
+            className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2">
+            <option value="">All models</option>
+            {[...models.entries()].sort((left, right) => left[1].localeCompare(right[1])).map(([key, label]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <a href="http://192.168.4.1/servo" target="_blank" rel="noreferrer" title="Connect to the smart lock’s Wi-Fi first"
+          className="flex items-center h-10 px-4 rounded-full border border-outline-variant text-sm font-semibold hover:bg-surface-container">
+          Servo calibration
+        </a>
         <button
           onClick={() => setAdding(true)}
           className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
@@ -56,18 +82,20 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-on-surface-variant">
                 <th className="text-left font-semibold px-6 py-4">Bike</th>
+                <th className="text-left font-semibold px-6 py-4">Model</th>
                 <th className="text-left font-semibold px-6 py-4">Status</th>
                 <th className="text-left font-semibold px-6 py-4">Lock</th>
                 <th className="px-6 py-4" />
               </tr>
             </thead>
             <tbody>
-              {bikes.map((b) => (
+              {visibleBikes.map((b) => (
                 <tr key={b.id} className="border-t border-outline-variant/60 hover:bg-surface-container-low">
                   <td className="px-6 py-3.5 whitespace-nowrap">
                     <p className="font-bold text-on-surface">{b.id}</p>
                     <p className="text-xs text-on-surface-variant">{b.nodeId}</p>
                   </td>
+                  <td className="px-6 py-3.5">{b.model.trim() || 'Unspecified'}</td>
                   <td className="px-6 py-3.5">
                     <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${STATUS_PILL[shownStatus(b)]}`}>
                       {STATUS_SHORT[shownStatus(b)]}
@@ -223,6 +251,7 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
   const first = suggestion(existing);
   const [code, setCode] = useState(first.code);
   const [lock, setLock] = useState(first.lock);
+  const [pairingCode, setPairingCode] = useState('');
   const [model, setModel] = useState('DYCI Campus Cruiser');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -235,26 +264,26 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
   }, [onClose, saving]);
 
   const id = code.trim().toUpperCase();
+  const passkey = pairingCode.trim();
   const problem = !CODE.test(id)
     ? 'Use the form BP-001 (BP, a dash and 3 digits) so the app can scan it.'
     : existing.some((b) => b.id === id)
       ? `${id} already exists.`
       : !lock.trim()
         ? 'Enter the smart lock ID.'
-        : '';
+        : !/^[0-9]{6}$/.test(passkey)
+          ? 'Enter the six-digit Bluetooth pairing code.'
+          : '';
 
   const save = async () => {
     if (problem) return;
     setSaving(true);
     setError('');
-    const { error: err } = await supabase.from('bikes').insert({
-      id,
-      model: model.trim() || 'DYCI Campus Cruiser',
-      range_km: 0,
-      station: STATION,
-      bay: 'N/A',
-      status: 'available',
-      node_id: lock.trim(),
+    const { error: err } = await supabase.rpc('add_or_restore_bike', {
+      p_bike_id: id,
+      p_model: model.trim() || 'DYCI Campus Cruiser',
+      p_node_id: lock.trim(),
+      p_bluetooth_passkey: passkey,
     });
     if (err) {
       setSaving(false);
@@ -325,11 +354,16 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
               <input value={lock} onChange={(e) => setLock(e.target.value.toUpperCase())} placeholder="PP-LOCK-011" className={field} />
             </label>
             <label className="block space-y-1">
+              <span className="text-xs font-semibold text-on-surface-variant">Bluetooth pairing code (required)</span>
+              <input type="password" inputMode="numeric" autoComplete="off" required value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} className={field} aria-describedby="bike-pairing-help" />
+              <span id="bike-pairing-help" className="block text-xs text-on-surface-variant">Enter the six digits shown in the lock’s Serial Monitor.</span>
+            </label>
+            <label className="block space-y-1">
               <span className="text-xs font-semibold text-on-surface-variant">Model</span>
               <input value={model} onChange={(e) => setModel(e.target.value)} className={field} />
             </label>
             <p className="text-xs text-on-surface-variant">
-              Station: {STATION}. The bike starts as Available.
+              Station: {STATION}
             </p>
             {(problem || error) && <p className="text-sm text-error">{error || problem}</p>}
             <button
