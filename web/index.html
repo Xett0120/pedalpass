@@ -15,8 +15,76 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+    <style>
+      .pedalpass-opening { display: none; }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .pedalpass-opening {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: grid;
+          place-items: center;
+          pointer-events: none;
+          background: radial-gradient(ellipse at 50% 44%, #fdf9ed 0%, #f8f7f3 66%);
+          color: #152443;
+          animation: pedalpass-opening-exit 1.05s ease-in-out both;
+        }
+
+        .pedalpass-opening-brand {
+          display: grid;
+          justify-items: center;
+          gap: 10px;
+          font: 750 clamp(24px, 5vw, 32px)/1.15 "Plus Jakarta Sans", system-ui, sans-serif;
+          letter-spacing: -0.025em;
+          animation: pedalpass-opening-brand-in 420ms cubic-bezier(.2, .75, .28, 1) both;
+        }
+
+        .pedalpass-opening-brand img {
+          display: block;
+          padding: 6px;
+          border: 1px solid #eee7d5;
+          border-radius: 20px;
+          background: #fff;
+          box-shadow: 0 7px 20px rgb(25 39 65 / 8%);
+        }
+
+        .pedalpass-opening-brand::after {
+          content: "";
+          width: 28px;
+          height: 3px;
+          border-radius: 999px;
+          background: #f5b82e;
+          animation: pedalpass-opening-accent-in 380ms 100ms ease-out both;
+        }
+
+        .pedalpass-opening:focus-within,
+        body:has(:focus-visible) .pedalpass-opening { display: none; }
+
+        @keyframes pedalpass-opening-exit {
+          0%, 62% { opacity: 1; }
+          100% { opacity: 0; visibility: hidden; }
+        }
+
+        @keyframes pedalpass-opening-brand-in {
+          from { opacity: 0; transform: translateY(10px) scale(.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes pedalpass-opening-accent-in {
+          from { opacity: 0; transform: scaleX(.25); }
+          to { opacity: 1; transform: scaleX(1); }
+        }
+      }
+    </style>
   </head>
-  <body class="bg-[#111114] text-[#f1f1f4] antialiased selection:bg-[#1a3fae] selection:text-white">
+  <body class="antialiased selection:bg-[#1a3fae] selection:text-white">
+    <div class="pedalpass-opening" aria-hidden="true">
+      <div class="pedalpass-opening-brand">
+        <img src="/pedalpass-icon.svg" width="72" height="72" alt="">
+        <span>PedalPass</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
