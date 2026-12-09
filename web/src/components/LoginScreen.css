@@ -22,8 +22,8 @@
   pointer-events: none;
 }
 
-.account-login__glow--blue { top: -230px; left: -150px; background: rgb(25 37 75 / 8%); }
-.account-login__glow--gold { right: -230px; bottom: -260px; background: rgba(222, 194, 154, 0.1); }
+.account-login__glow--blue { top: -230px; left: -150px; background: rgb(39 75 145 / 8%); }
+.account-login__glow--gold { right: -230px; bottom: -260px; background: rgba(245, 184, 46, 0.1); }
 
 .account-login__shell {
   display: grid;
@@ -76,7 +76,7 @@
 }
 
 .account-login__back .material-symbols-outlined { font-size: 17px; }
-.account-login__back:hover { border-color: var(--color-outline); background: var(--color-surface-container-low); color: var(--color-on-surface); }
+.account-login__back:hover { border-color: #a7b8d7; background: var(--color-surface-container-low); color: var(--color-on-surface); }
 
 .account-login__form-wrap {
   width: 100%;
@@ -146,7 +146,7 @@
 }
 
 .account-login__input-wrap input::placeholder { color: var(--color-outline); }
-.account-login__input-wrap input:hover { border-color: var(--color-outline); }
+.account-login__input-wrap input:hover { border-color: #a7b8d7; }
 .account-login__input-wrap input:focus { border-color: var(--color-primary-light); background: var(--color-surface-container-low); box-shadow: 0 0 0 4px rgba(127, 156, 243, 0.11); }
 
 .account-login__visibility {
@@ -205,14 +205,14 @@
   min-height: 100%;
   overflow: hidden;
   border-left: 1px solid var(--color-outline-variant);
-  background: radial-gradient(circle at 50% 58%, rgb(222 194 154 / 17%), transparent 52%), linear-gradient(145deg, transparent, rgb(25 37 75 / 12%)), var(--color-background);
+  background: radial-gradient(circle at 50% 58%, rgb(245 184 46 / 17%), transparent 52%), linear-gradient(145deg, transparent, rgb(64 102 172 / 12%)), var(--color-background);
 }
 
 .account-login__grid {
   position: absolute;
   inset: 0;
   opacity: 0.15;
-  background-image: linear-gradient(rgb(25 37 75 / 14%) 1px, transparent 1px), linear-gradient(90deg, rgb(25 37 75 / 14%) 1px, transparent 1px);
+  background-image: linear-gradient(rgb(39 75 145 / 14%) 1px, transparent 1px), linear-gradient(90deg, rgb(39 75 145 / 14%) 1px, transparent 1px);
   background-size: 36px 36px;
   mask-image: linear-gradient(to bottom, black, transparent 78%);
 }
@@ -230,7 +230,7 @@
   text-transform: uppercase;
 }
 
-.account-login__status i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 13px rgba(222, 194, 154, 0.8); }
+.account-login__status i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 13px rgba(245, 184, 46, 0.8); }
 
 .account-login__mascot-copy h2 {
   max-width: 330px;
@@ -249,9 +249,9 @@
   bottom: 78px;
   width: 400px;
   height: 400px;
-  border: 1px solid rgba(222, 194, 154, 0.15);
+  border: 1px solid rgba(245, 184, 46, 0.15);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 52px rgb(25 37 75 / 3%), inset 0 0 0 104px rgb(25 37 75 / 2%);
+  box-shadow: inset 0 0 0 52px rgb(39 75 145 / 3%), inset 0 0 0 104px rgb(39 75 145 / 2%);
 }
 
 .account-login__mascot {

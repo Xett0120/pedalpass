@@ -97,7 +97,7 @@ export function IntroScreen({ onComplete }: { onComplete: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8f9f3' },
   lockup: { alignItems: 'center', marginTop: -24 },
   road: {
     position: 'absolute',
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   laneMarkers: { position: 'absolute', top: 8, left: 12, flexDirection: 'row', gap: 18 },
-  laneMarker: { width: 22, height: 2, borderRadius: 1, backgroundColor: colors.background },
+  laneMarker: { width: 22, height: 2, borderRadius: 1, backgroundColor: '#f8f9f3' },
   mascotWrap: { position: 'relative' },
   mascot: { width: 230, height: 230 },
   trail: { position: 'absolute', left: -82, top: 144, width: 112, height: 62, transformOrigin: 'right center' },

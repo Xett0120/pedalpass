@@ -41,7 +41,26 @@
 
 .landing-mascot .mascot-arrival__road { inset-inline-start: -100vw; }
 
-.landing-mascot .mascot-arrival__rider img { filter: none; }
+.landing-mascot.mascot-arrival--playing .mascot-arrival__rider::before {
+  position: absolute;
+  left: 3%;
+  bottom: 13%;
+  width: 24%;
+  height: 11%;
+  background:
+    radial-gradient(ellipse at 78% 65%, #a9b6c9 0 14%, transparent 37%),
+    radial-gradient(ellipse at 53% 48%, #a9b6c9 0 13%, transparent 32%),
+    radial-gradient(ellipse at 27% 34%, #a9b6c9 0 11%, transparent 28%);
+  filter: blur(3px);
+  content: '';
+  animation: mascot-smoke var(--mascot-duration) ease-out var(--mascot-delay) both;
+}
+
+@keyframes mascot-smoke {
+  0% { opacity: 0; transform: translateX(15%); }
+  32% { opacity: .75; }
+  100% { opacity: 0; transform: translate(-38%, -24%) scale(1.2); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .mascot-arrival__rider { opacity: 0; }

@@ -1,21 +1,23 @@
-/* PedalPass admin palette with dark navy and khaki beige. */
+/* PedalPass admin portal — original styling (no CSS framework).
+   Dark surfaces, PedalPass navy (#0B2984 logo family) for filled controls, a lighter blue for text
+   and links (navy text is unreadable on black), DYCI gold for highlights. */
 
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
 
 :root {
   color-scheme: dark;
-  --bg: #121b33;
-  --surface: #18223c;
-  --surface-2: #1d2944;
-  --surface-3: #26334f;
-  --line: #43506c;
-  --text: #f3f1ed;
-  --muted: #cbc9c6;
-  --faint: #b6b3af;
-  --navy: #19254b;
-  --navy-hover: #2c3b62;
-  --blue: #ddd5ca;
+  --bg: #111114;
+  --surface: #1a1a1f;
+  --surface-2: #212127;
+  --surface-3: #2a2a31;
+  --line: #33333b;
+  --text: #f1f1f4;
+  --muted: #a3a3b0;
+  --faint: #74747f;
+  --navy: #1a3fae;
+  --navy-hover: #2350c8;
+  --blue: #7f9cf3;
   --gold: #f5b82e;
   --green: #4ade80;
   --green-bg: #15311f;
@@ -182,15 +184,15 @@ tbody tr:hover { background: var(--surface-2); }
   color-scheme: light;
   color: var(--text);
   background: var(--bg);
-  --bg: #f5f5f4;
+  --bg: #f8f7f3;
   --surface: #fff;
-  --surface-2: #f7f6f4;
-  --surface-3: #efede9;
-  --line: #d7d3ce;
-  --text: #19254b;
-  --muted: #4c5366;
-  --faint: #555d70;
-  --blue: #293a66;
+  --surface-2: #f2f5fa;
+  --surface-3: #e8edf5;
+  --line: #dce2eb;
+  --text: #152443;
+  --muted: #4e5b70;
+  --faint: #657287;
+  --blue: #274b91;
   --green: #246550;
   --green-bg: #e7f4ed;
   --amber: #80590d;
@@ -204,9 +206,9 @@ tbody tr:hover { background: var(--surface-2); }
 .layout .card, .layout .dialog { box-shadow: var(--panel-shadow); border-radius: 16px; }
 .layout .input { background: var(--surface); }
 .layout .btn { border-radius: 10px; }
-.layout .btn.primary { background: var(--gold); border-color: var(--gold); color: #19254b; }
+.layout .btn.primary { background: var(--gold); border-color: var(--gold); color: #211900; }
 .layout .btn.primary:hover:not(:disabled) { background: #efad1e; }
-.layout :is(button, a, select, input, textarea):focus-visible { outline: 2px solid #364a78; outline-offset: 2px; }
+.layout :is(button, a, select, input, textarea):focus-visible { outline: 2px solid #345a9d; outline-offset: 2px; }
 .layout .section-title { display: flex; align-items: center; gap: 8px; }
 .report-sheet {
   position: fixed;
@@ -238,20 +240,20 @@ tbody tr:hover { background: var(--surface-2); }
 /* Match the sign-in page to the signed-in admin shell. */
 .account-login {
   color-scheme: light;
-  --color-background: #f5f5f4;
+  --color-background: #f8f7f3;
   --color-surface: #fff;
   --color-surface-container-lowest: #fff;
-  --color-surface-container-low: #f7f6f4;
-  --color-surface-container: #efede9;
-  --color-on-surface: #19254b;
-  --color-on-surface-variant: #4c5366;
-  --color-outline: #555d70;
-  --color-outline-variant: #d7d3ce;
+  --color-surface-container-low: #f2f5fa;
+  --color-surface-container: #e8edf5;
+  --color-on-surface: #152443;
+  --color-on-surface-variant: #4e5b70;
+  --color-outline: #657287;
+  --color-outline-variant: #dce2eb;
   --color-primary: #f5b82e;
-  --color-on-primary: #19254b;
+  --color-on-primary: #211900;
   --color-primary-container: #efad1e;
-  --color-primary-light: #293a66;
-  --color-secondary-container: #efede9;
+  --color-primary-light: #274b91;
+  --color-secondary-container: #eaf0fb;
   --color-tertiary: #80590d;
   --color-error: #a22d3e;
   --color-error-container: #fbe9ec;
@@ -260,6 +262,6 @@ tbody tr:hover { background: var(--surface-2); }
 }
 
 .account-login :is(button, input):focus-visible {
-  outline: 2px solid #364a78;
+  outline: 2px solid #345a9d;
   outline-offset: 2px;
 }

@@ -11,7 +11,7 @@ nav { display: grid; gap: 4px; }
   color: var(--muted); font-weight: 500; text-decoration: none;
 }
 .nav-link:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
-.nav-link.active { background: var(--surface-2); color: var(--text); font-weight: 700; }
+.nav-link.active { background: #eaf0fb; color: var(--text); font-weight: 700; }
 
 .main { flex: 1; min-width: 0; }
 .topbar {
