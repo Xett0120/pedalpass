@@ -9,7 +9,9 @@
     "@supabase/supabase-js": "^2.118.0",
     "base64-arraybuffer": "^1.0.2",
     "expo": "~58.0.22",
+    "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
+    "expo-dev-client": "^58.0.22",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-notifications": "~58.1.10",
@@ -18,6 +20,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-ble-plx": "^3.5.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-svg": "15.16.0",
     "react-native-url-polyfill": "^4.0.0",
@@ -29,9 +32,9 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start",
-    "tunnel": "expo start --tunnel",
-    "android": "expo start --android",
+    "start": "expo start --go",
+    "tunnel": "expo start --go --tunnel",
+    "android": "expo run:android",
     "typecheck": "tsc --noEmit"
   },
   "private": true

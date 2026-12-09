@@ -1,4 +1,6 @@
 import React, { useEffect } from 'react';
+import { ThemeToggle } from './ThemeToggle';
+import { MascotArrival } from './MascotArrival';
 import { PedalPassLogo } from './PedalPassLogo';
 import { DyciLogo } from './DyciLogo';
 import './LandingPage.css';
@@ -22,6 +24,14 @@ const rideSteps = [
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
+  const [opening, setOpening] = React.useState(() => window.scrollY === 0);
+
+  useEffect(() => {
+    if (!opening) return;
+    const timer = window.setTimeout(() => setOpening(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [opening]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add('landing-motion-ready');
@@ -49,10 +59,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
           <a href="#operations">Operations</a>
           <a href="#about">About</a>
         </nav>
-        <button className="landing-button landing-button--nav" onClick={onAdminLogin}>
-          <span className="material-symbols-outlined">admin_panel_settings</span>
-          Admin login
-        </button>
+        <div className="landing-nav__actions">
+          <ThemeToggle />
+          <button className="landing-button landing-button--nav" onClick={onAdminLogin} aria-label="Admin login">
+            <span className="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
+            Admin login
+          </button>
+        </div>
       </header>
 
       <section id="top" className="landing-hero">
@@ -85,14 +98,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
           </div>
         </div>
 
-        <div className="landing-hero__visual landing-entrance landing-entrance--visual" aria-label="PedalPass campus rider illustration">
-          <div className="landing-route">
-            <span className="landing-route__pin landing-route__pin--start"><span className="material-symbols-outlined">school</span></span>
-            <span className="landing-route__line" />
-            <span className="landing-route__pin landing-route__pin--finish"><span className="material-symbols-outlined">local_parking</span></span>
-          </div>
+        <div className={opening ? 'landing-hero__visual landing-hero__visual--opening' : 'landing-hero__visual'} aria-label="PedalPass campus rider illustration">
+          {opening && <div className="landing-opening" aria-hidden="true" onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setOpening(false);
+          }}>
+            <span className="landing-opening__brand">
+              {Array.from('PedalPass.', (letter, index) => (
+                <span key={index} className="landing-opening__letter" style={{ '--letter-index': index } as React.CSSProperties}>{letter}</span>
+              ))}
+            </span>
+          </div>}
           <div className="landing-mascot-wrap">
-            <img src="/images/pedalpass-app-mascot.png" alt="PedalPass rider cycling on a blue and gold bicycle" className="landing-mascot" />
+            <MascotArrival className="landing-mascot" alt="PedalPass rider cycling on a blue and gold bicycle" />
           </div>
           <div className="landing-float-card landing-float-card--bike">
             <span className="material-symbols-outlined">pedal_bike</span>

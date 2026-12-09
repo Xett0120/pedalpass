@@ -1,0 +1,81 @@
+﻿<div class="page">
+  <div class="card page-head row wrap">
+    <label class="field grow">Search users
+      <input class="input" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" placeholder="Name, ID, course, or department" />
+    </label>
+    <label class="field">User type
+      <select class="input" [ngModel]="memberType()" (ngModelChange)="selectMemberType($event)">
+        <option value="all">All users</option>
+        <option value="student">Students</option>
+        <option value="faculty">Faculty &amp; staff</option>
+      </select>
+    </label>
+    @if (memberType() === 'student') {
+      <label class="field">Department
+        <select class="input" [ngModel]="departmentFilter()" (ngModelChange)="department.set($event)">
+          <option value="">All departments</option>
+          @for (option of departments(); track option[0]) {
+            <option [value]="option[0]">{{ option[1] }}</option>
+          }
+        </select>
+      </label>
+    }
+    <button class="btn primary" (click)="load()" [disabled]="loading()">Refresh</button>
+  </div>
+
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  } @else if (loading()) {
+    <p role="status">Loading student records…</p>
+  } @else {
+    <div class="card" style="overflow-x: auto">
+      <table class="stack-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">User type</th><th scope="col">ID number</th><th scope="col">Course or department</th><th scope="col">ID picture</th><th scope="col">Suspension history</th></tr></thead>
+        <tbody>
+          @for (row of shown(); track row.id) {
+            <tr>
+              <td>{{ row.name }}</td><td>{{ row.student_id || '—' }}</td><td>{{ row.course || '—' }}</td>
+              <td data-label="ID picture"><button type="button" class="btn" (click)="viewPhoto(row); pictureDialog.showModal()" [attr.aria-label]="'View ID picture for ' + row.name">View</button></td>
+              <td>
+                @if (row.history.length) {
+                  <details>
+                    <summary>{{ row.history.length }} {{ row.history.length === 1 ? 'suspension' : 'suspensions' }}</summary>
+                    <ul>
+                      @for (entry of row.history; track entry.id) {
+                        <li>
+                          <strong>{{ entry.starts_on }} to {{ entry.ends_on }}</strong>
+                          <p>{{ entry.reason }}</p>
+                          @if (entry.cancelled_at) {
+                            <p>Lifted{{ entry.cancel_reason ? ' · ' + entry.cancel_reason : '' }}</p>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </details>
+                } @else {
+                  No suspension history
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6">No matching users.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <dialog #pictureDialog class="card" aria-labelledby="student-id-picture" (close)="photo.set(null)">
+    @if (photo(); as picture) {
+      <div class="row wrap">
+        <h3 id="student-id-picture">{{ picture.student.name }} · ID picture</h3>
+        <button class="btn" (click)="pictureDialog.close()">Close</button>
+      </div>
+      @if (picture.url) {
+        <img [src]="picture.url" [alt]="'School ID for ' + picture.student.name" style="max-width: 100%; max-height: 65vh" />
+      } @else {
+        <p role="status">{{ picture.url === undefined ? 'Loading ID picture…' : 'ID picture unavailable.' }}</p>
+      }
+    }
+  </dialog>
+</div>

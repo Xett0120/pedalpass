@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { colors } from '../theme';
 
 const mascot = require('../../assets/pedalpass-mascot-transparent.png');
+const laneMarkers = Array.from({ length: 9 }, (_, index) => index);
 
 export function IntroScreen({ onComplete }: { onComplete: () => void }) {
   const mascotOpacity = useRef(new Animated.Value(0)).current;
@@ -53,11 +54,25 @@ export function IntroScreen({ onComplete }: { onComplete: () => void }) {
     inputRange: [0, 0.55, 1],
     outputRange: [0.25, 1, 0.45],
   });
+  const laneOffset = trailProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -40],
+  });
 
   return (
     <View style={styles.screen}>
       <StatusBar style="dark" />
       <Animated.View style={[styles.lockup, { opacity: lockupOpacity, transform: [{ scale: lockupScale }] }]}>
+        <Animated.View
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={[styles.road, { opacity: mascotOpacity }]}
+        >
+          <Animated.View style={[styles.laneMarkers, { transform: [{ translateX: laneOffset }] }]}>
+            {laneMarkers.map((marker) => <View key={marker} style={styles.laneMarker} />)}
+          </Animated.View>
+        </Animated.View>
         <Animated.View style={[styles.mascotWrap, { opacity: mascotOpacity, transform: [{ translateX: mascotX }, { translateY: mascotY }, { scale: mascotScale }] }]}>
           <Animated.View
             importantForAccessibility="no-hide-descendants"
@@ -84,6 +99,19 @@ export function IntroScreen({ onComplete }: { onComplete: () => void }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8f9f3' },
   lockup: { alignItems: 'center', marginTop: -24 },
+  road: {
+    position: 'absolute',
+    top: 202,
+    width: 286,
+    height: 21,
+    borderRadius: 10,
+    borderTopWidth: 2,
+    borderTopColor: '#89939e',
+    backgroundColor: '#485463',
+    overflow: 'hidden',
+  },
+  laneMarkers: { position: 'absolute', top: 8, left: 12, flexDirection: 'row', gap: 18 },
+  laneMarker: { width: 22, height: 2, borderRadius: 1, backgroundColor: '#f8f9f3' },
   mascotWrap: { position: 'relative' },
   mascot: { width: 230, height: 230 },
   trail: { position: 'absolute', left: -82, top: 144, width: 112, height: 62, transformOrigin: 'right center' },
@@ -94,7 +122,7 @@ const styles = StyleSheet.create({
   dustDot: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(0, 86, 199, 0.36)' },
   dustDotTop: { left: 8, top: 9, width: 9, height: 9 },
   dustDotBottom: { left: 26, bottom: 0, width: 6, height: 6 },
-  brand: { marginTop: -18, color: colors.primary, fontSize: 38, fontWeight: '900', letterSpacing: -1.5 },
+  brand: { color: colors.primary, fontSize: 38, fontWeight: '900', letterSpacing: -1.5 },
   brandDot: { color: colors.gold },
   tagline: { marginTop: 10, color: colors.onSurfaceVariant, fontSize: 13, fontWeight: '600' },
 });

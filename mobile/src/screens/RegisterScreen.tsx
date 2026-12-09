@@ -5,14 +5,15 @@ import { ScreenType, UserProfile } from '../types';
 import { colors, radius } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button, Card, Field, HeaderMascot, NotificationButton, Row, Screen, SectionTitle, T } from '../components/ui';
-import { IdentityDocs, signUp, submitIdentity } from '../services/authService';
-import { FaceCheckCard, Photo, PhotoCard, useFaceCheck } from '../components/IdentityPhotos';
-import { CorStatus } from '../components/CorStatus';
+import { checkIdentity, IdentityDocs, prepareIdentityPhoto, signUp, submitIdentity } from '../services/authService';
+import { Photo, PhotoCard } from '../components/IdentityPhotos';
+import { CorStatus, useCorCheck } from '../components/CorStatus';
+import { SchoolIdStatus, useSchoolIdCheck } from '../components/SchoolIdStatus';
 
 type Props = {
   onNavigate: (screen: ScreenType) => void;
   onSignedIn: (profile: UserProfile) => void;
-  /** Step 2: the requirement photos are uploaded once the email code is verified */
+  /** Step 2: identity verification is completed after the email code is verified */
   onNeedsVerification: (email: string, docs: IdentityDocs) => void;
 };
 
@@ -34,13 +35,15 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
   const contentY = useRef(new Animated.Value(24)).current;
   const progressAnimation = useRef(new Animated.Value(0)).current;
 
-  // Identity requirements — students upload a COR, school ID, and selfie.
+  // Identity requirements — students upload a COR and school ID.
   const [corPhoto, setCorPhoto] = useState<Photo | null>(null);
   const [idPhoto, setIdPhoto] = useState<Photo | null>(null);
-  const [selfie, setSelfie] = useState<Photo | null>(null);
   const [consent, setConsent] = useState(false);
-  const face = useFaceCheck(idPhoto, selfie);
   const isStudent = memberType === 'student';
+
+  const corCheck = useCorCheck(isStudent ? corPhoto?.uri : undefined, studentId);
+
+  const idCheck = useSchoolIdCheck(isStudent ? idPhoto : undefined, studentId);
 
   useEffect(() => {
     const entrance = Animated.sequence([
@@ -96,13 +99,17 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         return;
       }
     }
-    if (!idPhoto || (isStudent && (!corPhoto || !selfie))) {
-      const missing = [isStudent && !corPhoto && 'COR (upload it below)', !idPhoto && (isStudent ? 'School ID' : 'Faculty / Staff ID'), isStudent && !selfie && 'Selfie'];
+    if (!idPhoto || (isStudent && !corPhoto)) {
+      const missing = [isStudent && !corPhoto && 'COR (upload it below)', !idPhoto && (isStudent ? 'School ID' : 'Faculty / Staff ID')];
       Alert.alert('Requirements missing', `Add: ${missing.filter(Boolean).join(', ')}`);
       return;
     }
-    if (isStudent && !face.green) {
-      Alert.alert('Face match too low', 'Your selfie must strongly match your ID photo (green). Retake the photos and try again.');
+    if (isStudent && !idCheck.canSubmit) {
+      Alert.alert('Check your school ID', idCheck.issue ?? undefined);
+      return;
+    }
+    if (isStudent && !corCheck.passed) {
+      Alert.alert('Check your COR', corCheck.issue ?? undefined);
       return;
     }
     if (!consent) {
@@ -119,6 +126,11 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
     }
     setSubmitting(true);
     try {
+      const docs: IdentityDocs = { id: await prepareIdentityPhoto(idPhoto.uri) };
+      if (isStudent) {
+        docs.cor = await prepareIdentityPhoto(corPhoto!.uri);
+      }
+      await checkIdentity(memberType, studentId, docs);
       const profile = await signUp({
         email,
         password,
@@ -127,11 +139,6 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         studentId,
         ...(memberType === 'student' ? { course } : {}),
       });
-      // Faculty/staff only send their ID
-      const docs: IdentityDocs = isStudent
-        ? { id: idPhoto.base64, cor: corPhoto!.base64, selfie: selfie!.base64 }
-        : { id: idPhoto.base64 };
-      // profile is null when Supabase emailed a verification code (step 2 uploads the photos)
       if (profile) onSignedIn(await submitIdentity(profile.id, docs));
       else onNeedsVerification(email.trim(), docs);
     } catch (e) {
@@ -145,10 +152,8 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
     ? [
         emailValid,
         [lastName, firstName, middleName, course].every((v) => v.trim()) && /^\d{4}-\d{5}$/.test(studentId.trim()),
-        !!corPhoto,
-        !!idPhoto,
-        !!selfie,
-        face.green,
+        corCheck.passed,
+        !!idPhoto && idCheck.canSubmit,
         consent,
         strength >= 4 && matches,
       ]
@@ -187,7 +192,6 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
       }
     >
       <Animated.View style={[styles.content, { opacity: contentOpacity, transform: [{ translateY: contentY }] }]}>
-        {face.element}
 
       <Card style={styles.progressCard}>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -225,7 +229,7 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         </View>
         <T variant="tiny">
           {isStudent
-            ? 'Add your school details, COR, school ID, and selfie.'
+            ? 'Add your school details, COR, and school ID.'
             : 'Add your school details and faculty or staff ID.'}{' '}
           We will email your verification code in step 2.
         </T>
@@ -332,38 +336,30 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         <>
           <PhotoCard
             title="Certificate of Registration (COR)"
-            hint="Choose a clear current-semester COR. The photo is sent to OCR.space to check enrollment and student number."
+            hint="Show the COR title and ENROLLED stamp. OCR.space scans the photo for the stamp."
             icon="description"
             photo={corPhoto}
+            verified={corCheck.passed}
+            uploadLabel="Upload photo"
             onChange={setCorPhoto}
           />
-          {corPhoto && <CorStatus key={corPhoto.uri} uri={corPhoto.uri} studentId={studentId} />}
+          {corPhoto && <CorStatus check={corCheck} />}
         </>
       )}
       <PhotoCard
         title={isStudent ? 'School ID' : 'Faculty / Staff ID'}
         hint={
           isStudent
-            ? 'Front of your DYCI ID, out of the plastic holder if possible'
+            ? 'Take a clear photo of the front of your DYCI ID. The photo is sent to OCR.space to read the student number.'
             : 'Front of your DYCI faculty or staff ID — this is your only requirement'
         }
         icon="badge"
         photo={idPhoto}
+        verified={isStudent ? !idCheck.issue : undefined}
+        cameraOnly={isStudent}
         onChange={setIdPhoto}
       />
-      {isStudent && (
-        <>
-          <PhotoCard
-            title="Selfie"
-            hint="Face the camera in good light, no mask or sunglasses"
-            icon="face"
-            photo={selfie}
-            selfie
-            onChange={setSelfie}
-          />
-          <FaceCheckCard check={face.check} onRetry={face.retry} />
-        </>
-      )}
+      {isStudent && idPhoto && <SchoolIdStatus check={idCheck} />}
 
       <Pressable onPress={() => setConsent(!consent)}>
         <Card style={{ flexDirection: 'row', gap: 14 }}>
@@ -374,8 +370,8 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
           />
           <T variant="tiny" style={{ flex: 1 }}>
             {isStudent
-              ? 'I agree that PedalPass may collect my school ID, COR and selfie only to verify my identity, under the Data Privacy Act of 2012 (RA 10173). My selfie is compared with my ID photo on this phone, and PedalPass admins review the photos before approving me. Only admins can view them. My selfie and COR are deleted after review; my ID photo is kept while I have a PedalPass account so admins can identify who rode a bike.'
-              : 'I agree that PedalPass may collect a photo of my ID only to verify my identity, under the Data Privacy Act of 2012 (RA 10173). PedalPass admins review it before approving me. Only admins can view it, and it is kept while I have a PedalPass account so admins can identify who rode a bike.'}
+              ? 'I agree that PedalPass may use my school ID and COR to verify my identity. OCR.space reads my school ID and COR. PedalPass keeps my verified school ID in private storage while I have an account.'
+              : 'I agree that PedalPass may use my faculty or staff ID to verify my identity. OCR.space reads my ID, and PedalPass keeps my verified ID in private storage while I have an account.'}
           </T>
         </Card>
       </Pressable>
@@ -434,8 +430,7 @@ export function RegisterScreen({ onNavigate, onSignedIn, onNeedsVerification }: 
         <View style={{ flex: 1 }}>
           <T variant="h3">Step 2 · Email Verification</T>
           <T variant="tiny">
-            After you submit, a 6-digit code is sent to your email. Enter it to finish — your requirements are then sent
-            to campus staff for approval.
+            Enter the 6-digit code emailed to you after your requirements pass. Your account activates automatically after verification.
           </T>
         </View>
       </Card>

@@ -178,3 +178,90 @@ tbody tr:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 3s; }
 }
+
+/* Shared admin panels and controls. */
+.layout {
+  color-scheme: light;
+  color: var(--text);
+  background: var(--bg);
+  --bg: #f8f7f3;
+  --surface: #fff;
+  --surface-2: #f2f5fa;
+  --surface-3: #e8edf5;
+  --line: #dce2eb;
+  --text: #152443;
+  --muted: #4e5b70;
+  --faint: #657287;
+  --blue: #274b91;
+  --green: #246550;
+  --green-bg: #e7f4ed;
+  --amber: #80590d;
+  --amber-bg: #fff2d2;
+  --orange: #8c461a;
+  --orange-bg: #ffeddf;
+  --red: #a22d3e;
+  --red-bg: #fbe9ec;
+  --panel-shadow: 0 2px 4px rgb(25 39 65 / 4%), 0 7px 20px rgb(25 39 65 / 5%);
+}
+.layout .card, .layout .dialog { box-shadow: var(--panel-shadow); border-radius: 16px; }
+.layout .input { background: var(--surface); }
+.layout .btn { border-radius: 10px; }
+.layout .btn.primary { background: var(--gold); border-color: var(--gold); color: #211900; }
+.layout .btn.primary:hover:not(:disabled) { background: #efad1e; }
+.layout :is(button, a, select, input, textarea):focus-visible { outline: 2px solid #345a9d; outline-offset: 2px; }
+.layout .section-title { display: flex; align-items: center; gap: 8px; }
+.report-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 37rem);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  color: var(--text);
+  background: var(--bg);
+}
+.report-sheet::backdrop { background: rgb(21 36 67 / 26%); }
+@media (max-width: 760px) {
+  .report-sheet { width: 100%; }
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack-table tr { display: grid; gap: 8px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .stack-table td { display: block; padding: 0; border: 0; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 52px; font-size: 12px; }
+  .stack-table td.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stack-table td.actions .btn { margin: 0; }
+}
+
+/* Match the sign-in page to the signed-in admin shell. */
+.account-login {
+  color-scheme: light;
+  --color-background: #f8f7f3;
+  --color-surface: #fff;
+  --color-surface-container-lowest: #fff;
+  --color-surface-container-low: #f2f5fa;
+  --color-surface-container: #e8edf5;
+  --color-on-surface: #152443;
+  --color-on-surface-variant: #4e5b70;
+  --color-outline: #657287;
+  --color-outline-variant: #dce2eb;
+  --color-primary: #f5b82e;
+  --color-on-primary: #211900;
+  --color-primary-container: #efad1e;
+  --color-primary-light: #274b91;
+  --color-secondary-container: #eaf0fb;
+  --color-tertiary: #80590d;
+  --color-error: #a22d3e;
+  --color-error-container: #fbe9ec;
+  --color-on-error-container: #82263a;
+  --admin-shadow: 0 2px 4px rgb(25 39 65 / 4%), 0 7px 20px rgb(25 39 65 / 5%);
+}
+
+.account-login :is(button, input):focus-visible {
+  outline: 2px solid #345a9d;
+  outline-offset: 2px;
+}

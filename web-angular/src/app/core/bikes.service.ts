@@ -4,7 +4,7 @@ import { Bike, BikeQr, Report, Ride } from './models';
 import { SupabaseApi } from './supabase-api.service';
 
 /** New or edited bike details an admin can type in. Status is never typed: the database sets it. */
-export type BikeInput = Pick<Bike, 'id' | 'model' | 'node_id'>;
+export type BikeInput = Pick<Bike, 'id' | 'model' | 'node_id'> & { bluetooth_passkey: string };
 
 export const STATION = 'Elida Covered Court'; // the only station
 
@@ -23,10 +23,15 @@ export class BikesService {
   }
 
   add(input: BikeInput): Observable<Bike> {
-    return this.api.insert<Bike>('bikes', { ...input, station: STATION, bay: 'N/A', status: 'available' });
+    return this.api.rpc<Bike>('add_or_restore_bike', {
+      p_bike_id: input.id,
+      p_model: input.model,
+      p_node_id: input.node_id,
+      p_bluetooth_passkey: input.bluetooth_passkey,
+    });
   }
 
-  update(id: string, changes: Partial<BikeInput>): Observable<Bike> {
+  update(id: string, changes: Partial<Pick<Bike, 'model' | 'node_id'>>): Observable<Bike> {
     return this.api
       .update<Bike>('bikes', { ...changes, updated_at: new Date().toISOString() }, { id: `eq.${id}` })
       .pipe(map((rows) => rows[0]));

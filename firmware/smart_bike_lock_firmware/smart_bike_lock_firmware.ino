@@ -3,6 +3,9 @@
 #include <WebServer.h>
 #include <Preferences.h>
 #include <ESP32Servo.h>
+#include <BLEDevice.h>
+#include <BLESecurity.h>
+#include <atomic>
 #include "esp_wifi.h"
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
@@ -34,6 +37,10 @@
 // 1. WIFI SOFTAP CONFIGURATION (1-DEVICE SLOT LIMIT: max_connection = 1)
 // ============================================================================
 const char* BIKE_ID      = "bike01";
+const char* BLE_SERVICE = "0627d3c3-8b67-4f53-8d5a-23eb6472bc01";
+const char* BLE_STATUS  = "0627d3c3-8b67-4f53-8d5a-23eb6472bc02";
+const char* BLE_COMMAND = "0627d3c3-8b67-4f53-8d5a-23eb6472bc03";
+const char* BLE_REPLY   = "0627d3c3-8b67-4f53-8d5a-23eb6472bc04";
 const char* AP_SSID      = "Bike01_Lock";
 const char* AP_PASS      = "smartbike01";  // WPA2 password (min 8 chars)
 const int   AP_CHANNEL   = 1;
@@ -300,13 +307,125 @@ String stateToString(LockState s) {
   }
 }
 
+struct BleCommand {
+  int connection;
+  char text[224];
+};
+
+QueueHandle_t bleCommands = nullptr;
+BLEServer* bleServer = nullptr;
+BLECharacteristic* bleStatus = nullptr;
+BLECharacteristic* bleReply = nullptr;
+constexpr int NoBleConnection = -1;
+std::atomic<int> activeBleConnection{NoBleConnection};
+std::atomic<bool> bleNeedsAdvertising{false};
+uint32_t blePasskey = 0;
+bool wifiOn = false;
+bool bleAdvertising = false;
+bool bleDisconnectRequested = false;
+unsigned long bleSessionStarted = 0;
+bool servingBle = false;
+String bleToken, bleRider;
+
+class LockBleCallbacks : public BLEServerCallbacks, public BLECharacteristicCallbacks {
+  BleCommand packet{};
+  size_t used = 0;
+  bool complete = false;
+
+  void onConnect(BLEServer* server, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->connect.conn_id;
+    int expected = NoBleConnection;
+    if (!activeBleConnection.compare_exchange_strong(expected, connection)) {
+      server->disconnect(connection);
+      return;
+    }
+    used = 0;
+    complete = false;
+    xQueueReset(bleCommands);
+    bleReply->setValue(String(""));
+  }
+
+  void onDisconnect(BLEServer*, esp_ble_gatts_cb_param_t* event) override {
+    int connection = event->disconnect.conn_id;
+    if (activeBleConnection.compare_exchange_strong(connection, NoBleConnection)) {
+      bleNeedsAdvertising = true;
+    }
+  }
+
+  void onWrite(BLECharacteristic* characteristic, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->write.conn_id;
+    if (connection != activeBleConnection.load()) return;
+    const auto length = characteristic->getLength();
+    if (complete || length == 0 || length > 20 || used + length >= sizeof(packet.text)) return;
+    memcpy(packet.text + used, characteristic->getData(), length);
+    used += length;
+    if (packet.text[used - 1] != '\n') return;
+    packet.text[used - 1] = '\0';
+    complete = true;
+    packet.connection = connection;
+    xQueueSend(bleCommands, &packet, 0);
+  }
+};
+
+void startBle() {
+  static LockBleCallbacks callbacks;
+  if (!BLEDevice::init(BIKE_ID)) return;
+  BLESecurity::setAuthenticationMode(true, true, true);
+  BLESecurity::setCapability(ESP_IO_CAP_OUT);
+  BLESecurity::setPassKey(true, blePasskey);
+  BLESecurity::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT_MITM);
+  BLESecurity::setForceAuthentication(false);
+  bleServer = BLEDevice::createServer();
+  bleServer->setCallbacks(&callbacks);
+  bleServer->advertiseOnDisconnect(false);
+  BLEService* service = bleServer->createService(BLE_SERVICE);
+  bleStatus = service->createCharacteristic(BLE_STATUS, BLECharacteristic::PROPERTY_READ);
+  bleStatus->setValue(String(BIKE_ID) + "|" + stateToString(currentState));
+  auto* command = service->createCharacteristic(BLE_COMMAND, BLECharacteristic::PROPERTY_WRITE);
+  command->setAccessPermissions(ESP_GATT_PERM_WRITE_ENC_MITM);
+  command->setCallbacks(&callbacks);
+  bleReply = service->createCharacteristic(BLE_REPLY, BLECharacteristic::PROPERTY_READ);
+  bleReply->setAccessPermissions(ESP_GATT_PERM_READ_ENC_MITM);
+  service->start();
+
+  BLEAdvertisementData advertisement;
+  advertisement.setFlags(ESP_BLE_ADV_FLAG_GEN_DISC | ESP_BLE_ADV_FLAG_BREDR_NOT_SPT);
+  advertisement.setCompleteServices(BLEUUID(BLE_SERVICE));
+  BLEAdvertisementData scanResponse;
+  scanResponse.setName(BIKE_ID);
+  auto* advertising = BLEDevice::getAdvertising();
+  advertising->setAdvertisementData(advertisement);
+  advertising->setScanResponseData(scanResponse);
+  advertising->setScanResponse(true);
+}
+
+void pauseBleAdvertising() {
+  if (!bleAdvertising) return;
+  BLEDevice::getAdvertising()->stop();
+  bleAdvertising = false;
+}
+
 // ============================================================================
 // 9. CORS & JSON API ENDPOINTS (APP WORKFLOW + HARDWARE DIAGNOSTICS)
 // ============================================================================
 void sendCorsHeaders() {
+  if (servingBle) return;
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   server.sendHeader("Access-Control-Allow-Headers", "Content-Type, X-Ride-Token");
+}
+
+String lockArg(const char* name) {
+  if (!servingBle) return server.arg(name);
+  return strcmp(name, "token") == 0 ? bleToken : bleRider;
+}
+
+void sendLockReply(int code, const String& json) {
+  if (servingBle) {
+    bleReply->setValue(json);
+  } else {
+    server.send(code, "application/json", json);
+  }
 }
 
 void handleOptions() {
@@ -344,16 +463,23 @@ void handleApiStatus() {
 void handleApiUnlock() {
   recordClientActivity();
   sendCorsHeaders();
-  String token     = server.arg("token");
-  String studentId = server.arg("student_id");
+  String token     = lockArg("token");
+  String studentId = lockArg("student_id");
   if (studentId.length() == 0) studentId = "2023-STUDENT";
 
   if (token.length() < 3) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Please enter or generate a Ride Token first.\"}");
+    sendLockReply(400, "{\"ok\":false,\"error\":\"Please enter or generate a Ride Token first.\"}");
     return;
   }
 
   if (currentState == STATE_AVAILABLE || currentState == STATE_RETURNED) {
+    if (servingBle && bleRider.isEmpty()) {
+      sendLockReply(403, "{\"ok\":false,\"error\":\"Start a ride in the app before unlocking.\"}");
+      return;
+    }
+    prefs.begin("bikelock", false);
+    if (prefs.isKey("last_return")) prefs.remove("last_return");
+    prefs.end();
     manualLedOverrideMs = 0;
     activeRideToken = token;
     activeStudentId = studentId;
@@ -365,7 +491,7 @@ void handleApiUnlock() {
     executePhysicalUnlock();
     soundUnlockSuccess();
 
-    server.send(200, "application/json",
+    sendLockReply(200,
       "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"GREEN LED ON: SG90 retracted (0°), MG996R opened (180°), SG90 pinned open (90°).\"}");
     return;
   }
@@ -374,7 +500,7 @@ void handleApiUnlock() {
     if (token != activeRideToken) {
       soundSpokeHazardAbort();
       updateStatusLEDs();
-      server.send(403, "application/json",
+      sendLockReply(403,
         "{\"ok\":false,\"error\":\"ACCESS DENIED: Bike is currently parked/reserved by another student's Ride Token!\"}");
       return;
     }
@@ -385,7 +511,7 @@ void handleApiUnlock() {
     executePhysicalUnlock();
     soundUnlockSuccess();
 
-    server.send(200, "application/json",
+    sendLockReply(200,
       "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"GREEN LED ON: Ride resumed from Park! Shackle unlocked (180°).\"}");
     return;
   }
@@ -394,22 +520,22 @@ void handleApiUnlock() {
 void handleApiTempLock() {
   recordClientActivity();
   sendCorsHeaders();
-  String token = server.arg("token");
+  String token = lockArg("token");
 
   if (currentState != STATE_IN_USE_RIDING) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Bike must be in IN_USE_RIDING state to engage Temporary Park Lock.\"}");
+    sendLockReply(400, "{\"ok\":false,\"error\":\"Bike must be in IN_USE_RIDING state to engage Temporary Park Lock.\"}");
     return;
   }
   if (token != activeRideToken) {
     soundSpokeHazardAbort();
     updateStatusLEDs();
-    server.send(403, "application/json", "{\"ok\":false,\"error\":\"INVALID_RIDE_TOKEN: Token does not match active borrower.\"}");
+    sendLockReply(403, "{\"ok\":false,\"error\":\"INVALID_RIDE_TOKEN: Token does not match active borrower.\"}");
     return;
   }
 
   String err = "";
   if (!executePhysicalLock(err)) {
-    server.send(409, "application/json", "{\"ok\":false,\"error\":\"" + err + "\"}");
+    sendLockReply(409, "{\"ok\":false,\"error\":\"" + err + "\"}");
     return;
   }
 
@@ -420,30 +546,41 @@ void handleApiTempLock() {
   updateStatusLEDs();
   soundTempLockPark();
 
-  server.send(200, "application/json",
+  sendLockReply(200,
     "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_TEMP_LOCKED\",\"temp_lock_count\":" + String(tempLockCount) + ",\"message\":\"YELLOW PARK LED ON: MG996R closed (0°) & SG90 pinned (90°). Bike reserved for you!\"}");
 }
 
 void handleApiReturn() {
   recordClientActivity();
   sendCorsHeaders();
-  String token = server.arg("token");
+  String token = lockArg("token");
+
+  if (currentState == STATE_AVAILABLE && token.length() > 0) {
+    prefs.begin("bikelock", true);
+    bool alreadyReturned = prefs.getString("last_return", "") == token;
+    prefs.end();
+    if (alreadyReturned) {
+      sendLockReply(200,
+        "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"AVAILABLE\",\"lock_confirmed\":true}");
+      return;
+    }
+  }
 
   if (currentState != STATE_IN_USE_RIDING && currentState != STATE_IN_USE_TEMP_LOCKED) {
-    server.send(400, "application/json", "{\"ok\":false,\"error\":\"Bike is already AVAILABLE (no active ride to return).\"}");
+    sendLockReply(400, "{\"ok\":false,\"error\":\"Bike is already AVAILABLE (no active ride to return).\"}");
     return;
   }
   if (token != activeRideToken) {
     soundSpokeHazardAbort();
     updateStatusLEDs();
-    server.send(403, "application/json", "{\"ok\":false,\"error\":\"INVALID_RIDE_TOKEN: Only the active borrower can return this bike.\"}");
+    sendLockReply(403, "{\"ok\":false,\"error\":\"INVALID_RIDE_TOKEN: Only the active borrower can return this bike.\"}");
     return;
   }
 
   if (currentState == STATE_IN_USE_RIDING) {
     String err = "";
     if (!executePhysicalLock(err)) {
-      server.send(409, "application/json", "{\"ok\":false,\"error\":\"" + err + "\"}");
+      sendLockReply(409, "{\"ok\":false,\"error\":\"" + err + "\"}");
       return;
     }
   }
@@ -451,6 +588,10 @@ void handleApiReturn() {
   int finalTempLocks   = tempLockCount;
   String finishedToken = activeRideToken;
   String finishedStud  = activeStudentId;
+
+  prefs.begin("bikelock", false);
+  prefs.putString("last_return", finishedToken);
+  prefs.end();
 
   currentState    = STATE_AVAILABLE;
   manualLedOverrideMs = 0;
@@ -465,15 +606,15 @@ void handleApiReturn() {
   receiptJson += "\"ok\":true,";
   receiptJson += "\"bike_id\":\"" + String(BIKE_ID) + "\",";
   receiptJson += "\"state\":\"AVAILABLE\",";
-  receiptJson += "\"student_id\":\"" + finishedStud + "\",";
+  if (!servingBle) receiptJson += "\"student_id\":\"" + finishedStud + "\",";
   receiptJson += "\"lock_confirmed\":true,";
   receiptJson += "\"temp_lock_count\":" + String(finalTempLocks) + ",";
-  receiptJson += "\"ride_token\":\"" + finishedToken + "\",";
+  if (!servingBle) receiptJson += "\"ride_token\":\"" + finishedToken + "\",";
   receiptJson += "\"message\":\"RED LED ON: Ride ended & bike locked. Slot released back to AVAILABLE!\"";
   receiptJson += "}";
-  server.send(200, "application/json", receiptJson);
+  sendLockReply(200, receiptJson);
 
-  if (deauthOnReturn) {
+  if (!servingBle && deauthOnReturn) {
     delay(600);
     esp_wifi_deauth_sta(0);
   }
@@ -803,8 +944,8 @@ void monitorVibrationAndAlarm() {
 // 12. POCKET AUTO-RECONNECT SLOT HIJACK PROTECTION (max_connection = 1)
 // ============================================================================
 void checkIdleClientTimeout() {
-  wifi_sta_list_t staList;
-  esp_wifi_ap_get_sta_list(&staList);
+  wifi_sta_list_t staList{};
+  if (esp_wifi_ap_get_sta_list(&staList) != ESP_OK) return;
 
   if (staList.num > 0 && connectedClientCount == 0) {
     connectedClientCount = staList.num;
@@ -822,6 +963,100 @@ void checkIdleClientTimeout() {
 // ============================================================================
 // 13. ARDUINO SETUP & MAIN LOOP
 // ============================================================================
+void startWifi() {
+  // Start Wi-Fi SoftAP cleanly with low-spike TX power and keep onboard Blue LED (GPIO 2) ON
+  WiFi.mode(WIFI_AP);
+  WiFi.setTxPower(WIFI_POWER_11dBm);
+  delay(100);
+  IPAddress local_IP(192, 168, 4, 1);
+  IPAddress gateway(192, 168, 4, 1);
+  IPAddress subnet(255, 255, 255, 0);
+  WiFi.softAPConfig(local_IP, gateway, subnet);
+  bool apStarted = WiFi.softAP(AP_SSID, AP_PASS, AP_CHANNEL, AP_HIDDEN, AP_MAX_CONN);
+  digitalWrite(PIN_BUILTIN_LED, apStarted ? HIGH : LOW);
+
+  wifiOn = apStarted;
+  if (wifiOn) server.begin();
+}
+
+bool stopWifi() {
+  server.stop();
+  if (!WiFi.mode(WIFI_OFF)) {
+    server.begin();
+    return false;
+  }
+  wifiOn = false;
+  connectedClientCount = 0;
+  digitalWrite(PIN_BUILTIN_LED, LOW);
+  return true;
+}
+
+void handleBleCommand(const BleCommand& packet) {
+  String request(packet.text);
+  int first = request.indexOf('\t');
+  int second = request.indexOf('\t', first + 1);
+  if (first < 0 || second < 0) {
+    bleReply->setValue(String("{\"ok\":false,\"error\":\"Invalid Bluetooth request.\"}"));
+    return;
+  }
+
+  String action = request.substring(0, first);
+  bleRider = request.substring(first + 1, second);
+  bleToken = request.substring(second + 1);
+  servingBle = true;
+  if (action == "unlock") handleApiUnlock();
+  else if (action == "templock") handleApiTempLock();
+  else if (action == "return") handleApiReturn();
+  else sendLockReply(400, "{\"ok\":false,\"error\":\"Unknown lock command.\"}");
+  servingBle = false;
+  bleToken = "";
+  bleRider = "";
+}
+
+void serviceLockConnection() {
+  const int connection = activeBleConnection.load();
+  const bool bleConnected = connection != NoBleConnection;
+  if (!bleConnected) bleDisconnectRequested = false;
+  if (wifiOn && WiFi.softAPgetStationNum() > 0) {
+    pauseBleAdvertising();
+    if (bleConnected) {
+      if (!bleDisconnectRequested) {
+        bleDisconnectRequested = true;
+        bleServer->disconnect(connection);
+      }
+      return;
+    }
+    server.handleClient();
+    checkIdleClientTimeout();
+    return;
+  }
+  connectedClientCount = 0;
+
+  if (bleConnected) {
+    bleAdvertising = false; // A successful connection stops connectable advertisements.
+    if (bleDisconnectRequested || (wifiOn && !stopWifi())) return;
+    if (!bleSessionStarted) bleSessionStarted = millis();
+    BleCommand packet;
+    if (xQueueReceive(bleCommands, &packet, 0) == pdTRUE && packet.connection == activeBleConnection.load()) {
+      handleBleCommand(packet);
+    }
+    if (millis() - bleSessionStarted > 45000) {
+      bleDisconnectRequested = true;
+      bleServer->disconnect(connection);
+    }
+    return;
+  }
+
+  bleSessionStarted = 0;
+  if (!wifiOn) startWifi();
+  const bool disconnected = bleNeedsAdvertising.exchange(false);
+  if (bleServer && (!bleAdvertising || disconnected)) {
+    bleStatus->setValue(String(BIKE_ID) + "|" + stateToString(currentState));
+    BLEDevice::startAdvertising();
+    bleAdvertising = true;
+  }
+}
+
 void setup() {
   // Disable brownout reset during Wi-Fi RF startup current spike on external 5V buck power
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
@@ -842,26 +1077,6 @@ void setup() {
   loadStateFromFlash();
   runBootSelfTest();
 
-  // Start Wi-Fi SoftAP cleanly with low-spike TX power and keep onboard Blue LED (GPIO 2) ON
-  WiFi.persistent(false);
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_AP);
-  WiFi.setTxPower(WIFI_POWER_11dBm);
-  delay(100);
-  IPAddress local_IP(192, 168, 4, 1);
-  IPAddress gateway(192, 168, 4, 1);
-  IPAddress subnet(255, 255, 255, 0);
-  WiFi.softAPConfig(local_IP, gateway, subnet);
-  bool apStarted = WiFi.softAP(AP_SSID, AP_PASS, AP_CHANNEL, AP_HIDDEN, AP_MAX_CONN);
-  digitalWrite(PIN_BUILTIN_LED, apStarted ? HIGH : LOW);
-
-  Serial.println("==========================================");
-  Serial.println(apStarted ? "Smart Bike Lock SoftAP Started!" : "SoftAP Failed!");
-  Serial.print("Wi-Fi SSID: "); Serial.println(AP_SSID);
-  Serial.print("Password:   "); Serial.println(AP_PASS);
-  Serial.print("Control URL: http://"); Serial.println(WiFi.softAPIP());
-  Serial.println("==========================================");
-
   server.on("/", HTTP_GET, handleRootUi);
   server.on("/api/status", HTTP_GET, handleApiStatus);
   server.on("/api/unlock", HTTP_POST, handleApiUnlock);
@@ -877,12 +1092,22 @@ void setup() {
   server.on("/api/test", HTTP_OPTIONS, handleOptions);
   server.on("/api/reset", HTTP_OPTIONS, handleOptions);
 
-  server.begin();
+  WiFi.persistent(false);
+  startWifi();
+  bleCommands = xQueueCreate(1, sizeof(BleCommand));
+  prefs.begin("bikelock", false);
+  blePasskey = prefs.getUInt("ble_passkey", 0);
+  if (!blePasskey) {
+    blePasskey = 100000 + esp_random() % 900000;
+    prefs.putUInt("ble_passkey", blePasskey);
+  }
+  prefs.end();
+  Serial.printf("BLE pairing passkey: %06lu\n", static_cast<unsigned long>(blePasskey));
+  if (bleCommands) startBle();
 }
 
 void loop() {
-  server.handleClient();
+  serviceLockConnection();
   monitorVibrationAndAlarm();
-  checkIdleClientTimeout();
   updateStatusLEDs();
 }

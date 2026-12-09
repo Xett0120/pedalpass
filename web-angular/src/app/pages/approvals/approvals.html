@@ -38,7 +38,7 @@
               </figcaption>
               @if (photos()[r.id]; as p) {
                 @if ($any(p)[doc]; as url) {
-                  <img [src]="url" alt="" (click)="zoom.set(url)" style="width: 100%; height: 190px; object-fit: cover; border-radius: 12px; cursor: zoom-in" />
+                  <img [src]="url" alt="" (click)="zoom.set(url)" style="width: 100%; height: 190px; object-fit: contain; border-radius: 12px; cursor: zoom-in" />
                 } @else {
                   <div class="state small" style="height: 190px; background: var(--surface-2); border-radius: 12px">Missing</div>
                 }
@@ -49,6 +49,12 @@
           }
         </div>
 
+        <label class="row">
+          <input type="checkbox" [checked]="readableIds()[r.id] || false"
+            [disabled]="!photos()[r.id]?.['id.jpg']" (change)="setIdReadable(r.id, $any($event.target).checked)" />
+          Full front of the ID is visible and readable.
+        </label>
+
         @if (rejecting() === r.id) {
           <div class="row wrap">
             <input class="input grow" [(ngModel)]="reason" placeholder="Reason, e.g. ID photo is blurry" aria-label="Reason for rejecting" />
@@ -57,7 +63,7 @@
           </div>
         } @else {
           <div class="row">
-            <button class="btn primary" [disabled]="busy() === r.id" (click)="approve(r)"><span class="icon">verified</span> Approve</button>
+            <button class="btn primary" [disabled]="busy() === r.id || !readableIds()[r.id] || !photos()[r.id]?.['id.jpg']" (click)="approve(r)"><span class="icon">verified</span> Approve</button>
             <button class="btn danger" [disabled]="busy() === r.id" (click)="rejecting.set(r.id); reason.set('')"><span class="icon">block</span> Reject</button>
           </div>
         }

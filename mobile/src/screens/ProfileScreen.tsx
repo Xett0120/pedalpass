@@ -27,8 +27,8 @@ const STATUS: Record<
     icon: 'verified',
   },
   pending_review: {
-    label: 'Review in progress',
-    message: 'Your submitted documents are being reviewed by the PedalPass team.',
+    label: 'Verification incomplete',
+    message: 'Submit your requirements again to complete automatic verification.',
     bg: colors.tertiaryContainer,
     fg: colors.tertiary,
     icon: 'hourglass_top',

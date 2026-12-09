@@ -14,7 +14,7 @@
     {
       "label": "2. Start Mobile App (Expo Web & Expo Go - Port 8081)",
       "type": "shell",
-      "command": "npx expo start --lan",
+      "command": "npm start -- --lan",
       "options": {
         "cwd": "${workspaceFolder}/mobile"
       },
@@ -54,7 +54,7 @@
     {
       "label": "6. ESP32 Firmware: Build (PlatformIO)",
       "type": "shell",
-      "command": "\"$env:USERPROFILE\\.platformio\\penv\\Scripts\\platformio.exe\" run --environment esp32dev",
+      "command": "py -m platformio run --environment esp32dev",
       "options": {
         "cwd": "${workspaceFolder}/firmware"
       },
@@ -65,7 +65,7 @@
     {
       "label": "7. ESP32 Firmware: Upload & Monitor (PlatformIO)",
       "type": "shell",
-      "command": "\"$env:USERPROFILE\\.platformio\\penv\\Scripts\\platformio.exe\" run --target upload --target monitor --environment esp32dev",
+      "command": "py -m platformio run --target upload --environment esp32dev; if ($LASTEXITCODE -eq 0) { py -m platformio device monitor --environment esp32dev }",
       "options": {
         "cwd": "${workspaceFolder}/firmware"
       },

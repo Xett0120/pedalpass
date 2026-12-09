@@ -1,18 +1,10 @@
 /**
- * Smart lock service — Connected to ESP32 Smart Bike Lock (with automatic simulated fallback).
- *
- * How it reaches your physical ESP32 Smart Bike Lock from Expo Go:
- *   1. Tries direct ESP32 SoftAP (`http://192.168.4.1/api/...`) if the phone is on `Bike01_Lock` Wi-Fi.
- *   2. Tries the Laptop ESP32 Wi-Fi Bridge (`http://<expo-packger-host>:3001/api/...`), which forwards
- *      commands over the laptop's secondary Wi-Fi adapter (`Wi-Fi 2`) directly to `http://192.168.4.1`
- *      so your phone never loses its internet connection to Supabase!
- *   3. If the ESP32 is powered off (e.g. while charging the battery), gracefully falls back to
- *      simulation so the PedalPass app can still be tested end-to-end.
+ * Connects to the ESP32 through Wi-Fi or Bluetooth.
  */
 import { NativeModules } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BicycleItem } from '../types';
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { withBluetoothLock } from './lockBluetooth';
 
 export type UnlockResult =
   | { ok: true; latencyMs: number; hardware?: boolean }
@@ -21,6 +13,7 @@ export type UnlockResult =
 /** `code` is the secret part start_ride checks; null for old QR codes that only contain the bike ID. */
 export type BikeQr = { bikeId: string; code: string | null };
 export type LockLightState = 'go' | 'stop' | 'locked';
+export type LockTransport = 'Wi-Fi' | 'Bluetooth';
 
 /**
  * Parse the text inside a bike QR code: "PEDALPASS:BP-001:<code>", printed from the admin portal's
@@ -52,53 +45,108 @@ function getBridgeCandidates(): string[] {
   return Array.from(new Set(urls));
 }
 
-async function callLockEndpoint(pathAndQuery: string, timeoutMs = 3200): Promise<any | null> {
-  const candidates = getBridgeCandidates();
-  for (const base of candidates) {
+type LockReply = {
+  ok?: boolean;
+  simulated?: boolean;
+  hardware?: boolean;
+  bike_id?: string;
+  state?: string;
+  lock_confirmed?: boolean;
+  error?: string;
+  message?: string;
+};
+
+async function requestLock(base: string, pathAndQuery: string, method: 'GET' | 'POST'): Promise<LockReply> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), method === 'GET' ? 4500 : 8000);
     try {
       const res = await fetch(`${base}${pathAndQuery}`, {
-        method: pathAndQuery.startsWith('/api/status') ? 'GET' : 'POST',
+        method,
         signal: controller.signal,
       });
-      clearTimeout(timer);
-      if (res.ok) {
-        return await res.json();
+      const data: LockReply = await res.json();
+      if (!res.ok || data.ok === false || data.simulated || data.hardware === false) {
+        throw new Error(data.error || data.message || 'The smart lock did not confirm the request.');
       }
-    } catch {
+      return data;
+    } finally {
       clearTimeout(timer);
     }
-  }
-  return null;
 }
 
-let activeTokenCache = 'PEDALPASS-RIDE';
+function bikeLockIds(bike: BicycleItem): string[] {
+  return [bike.id, bike.nodeId, ...(bike.id === 'BP-001' ? ['bike01'] : [])]
+    .filter(Boolean)
+    .map((id) => id.trim().toLowerCase());
+}
+
+async function withLock<T>(
+  bike: BicycleItem,
+  useLock: (status: LockReply, send: (action: string, token: string, riderId?: string) => Promise<LockReply>, transport: LockTransport) => Promise<T>,
+  bluetoothOnly = false,
+): Promise<T> {
+  const ids = bikeLockIds(bike);
+  const candidates = bluetoothOnly ? [] : await Promise.all(getBridgeCandidates().map(async (base) => {
+    try {
+      const status = await requestLock(base, '/api/status', 'GET');
+      return status.bike_id && ids.includes(status.bike_id.trim().toLowerCase()) ? { base, status } : null;
+    } catch {
+      return null;
+    }
+  }));
+  const wifi = candidates.find((candidate) => candidate !== null);
+  if (wifi) {
+    return useLock(wifi.status, (action, token, riderId) => {
+      const rider = riderId ? `&student_id=${encodeURIComponent(riderId)}` : '';
+      return requestLock(wifi.base, `/api/${action}?token=${encodeURIComponent(token)}${rider}`, 'POST');
+    }, 'Wi-Fi');
+  }
+  return withBluetoothLock(ids, ({ status, send }) => useLock(status, async (...args) => {
+    const data = await send(...args) as LockReply;
+    if (data.ok !== true) throw new Error(data.error || 'The Bluetooth lock rejected the command.');
+    return data;
+  }, 'Bluetooth'));
+}
+
+const tokenKey = (rideId: string) => `pedalpass.lock.token.${rideId}`;
+
+export async function hasLockSession(rideId: string): Promise<boolean> {
+  return Boolean(await AsyncStorage.getItem(tokenKey(rideId)));
+}
+
+async function command(bike: BicycleItem, action: string, token: string, riderId?: string, bluetoothOnly = false) {
+  return withLock(bike, async (status, send, transport) => {
+    if (action === 'unlock' && !riderId && status.state !== 'IN_USE_TEMP_LOCKED') {
+      throw new Error('The smart lock does not report a parked ride.');
+    }
+    const data = await send(action, token, riderId);
+    if (data.ok !== true || !data.bike_id || !bikeLockIds(bike).includes(data.bike_id.trim().toLowerCase())) {
+      throw new Error('The selected smart lock did not confirm the command.');
+    }
+    return { ...data, transport };
+  }, bluetoothOnly);
+}
+
+async function rideToken(rideId: string | null) {
+  const token = rideId && await AsyncStorage.getItem(tokenKey(rideId));
+  if (!token) throw new Error('This device does not have the smart lock session for this ride.');
+  return token;
+}
 
 /**
  * Send the unlock token (from rideService.requestUnlockToken) to the ESP32 lock.
  * Triggers: SG90 Pin retract (0 deg) -> MG996R C-Latch open (180 deg) -> SG90 Pin open-lock (90 deg) + GREEN LED (GPIO 23) + Buzzer.
  */
-export async function unlockBike(bike: BicycleItem, token: string): Promise<UnlockResult> {
+export async function unlockBike(bike: BicycleItem, token: string, rideId: string, riderId: string, bluetoothOnly = false): Promise<UnlockResult> {
   const started = Date.now();
-  activeTokenCache = token || 'PEDALPASS-RIDE';
-  const encodedToken = encodeURIComponent(activeTokenCache);
-  const encodedBike = encodeURIComponent(bike.id);
-
-  const data = await callLockEndpoint(`/api/unlock?token=${encodedToken}&student_id=${encodedBike}`);
-  if (data) {
-    if (data.ok === false) {
-      return { ok: false, reason: data.error || data.message || 'Smart lock rejected unlock command.' };
-    }
-    return {
-      ok: true,
-      latencyMs: data.latencyMs ?? Math.max(15, Date.now() - started),
-      hardware: Boolean(data.hardware ?? !data.simulated),
-    };
+  try {
+    await AsyncStorage.setItem(tokenKey(rideId), token);
+    const data = await command(bike, 'unlock', token, riderId, bluetoothOnly);
+    if (data.state !== 'IN_USE_RIDING') throw new Error('The lock did not report the riding state.');
+    return { ok: true, latencyMs: Date.now() - started, hardware: true };
+  } catch (error) {
+    return { ok: false, reason: (error as Error).message };
   }
-
-  await wait(800);
-  return { ok: true, latencyMs: 48, hardware: false };
 }
 
 /**
@@ -106,42 +154,31 @@ export async function unlockBike(bike: BicycleItem, token: string): Promise<Unlo
  * Closes MG996R C-Latch (0 deg) + engages SG90 Pin (90 deg) + turns ON YELLOW PARK LED (GPIO 22)
  * while keeping the rider's active session bound in PedalPass.
  */
-export async function tempLockBike(bike: BicycleItem): Promise<{ ok: boolean; message: string }> {
-  const encodedToken = encodeURIComponent(activeTokenCache);
-  const data = await callLockEndpoint(`/api/templock?token=${encodedToken}&bike_id=${encodeURIComponent(bike.id)}`);
-  if (data && data.ok === false) {
-    return { ok: false, message: data.error || data.message || 'Could not engage temporary park lock.' };
-  }
-  return {
-    ok: true,
-    message: data?.message || 'YELLOW LED ON: Bike temporarily locked (On Park). Your ride session remains reserved to you.',
-  };
+export async function tempLockBike(bike: BicycleItem, rideId: string | null, bluetoothOnly = false) {
+  const data = await command(bike, 'templock', await rideToken(rideId), undefined, bluetoothOnly);
+  if (data.state !== 'IN_USE_TEMP_LOCKED') throw new Error('The lock did not confirm parking.');
+  return data.transport;
 }
 
 /**
  * Resume Ride from Mid-Ride Temporary Lock ("On Park"):
  * Opens MG996R C-Latch (180 deg) + turns ON GREEN RIDE LED (GPIO 23) + turns OFF YELLOW LED (GPIO 22).
  */
-export async function resumeRideBike(bike: BicycleItem): Promise<{ ok: boolean; message: string }> {
-  const encodedToken = encodeURIComponent(activeTokenCache);
-  const data = await callLockEndpoint(`/api/unlock?token=${encodedToken}&student_id=${encodeURIComponent(bike.id)}`);
-  if (data && data.ok === false) {
-    return { ok: false, message: data.error || data.message || 'Could not unlock bike to resume ride.' };
-  }
-  return {
-    ok: true,
-    message: data?.message || 'GREEN LED ON: Smart lock opened. Resume riding!',
-  };
+export async function resumeRideBike(bike: BicycleItem, rideId: string | null, bluetoothOnly = false) {
+  const data = await command(bike, 'unlock', await rideToken(rideId), undefined, bluetoothOnly);
+  if (data.state !== 'IN_USE_RIDING') throw new Error('The lock did not confirm resuming.');
+  return data.transport;
 }
 
 /** Reads the ESP32's persisted state so the mobile light stays correct after the app is reopened. */
-export async function getLockLightState(bike: BicycleItem): Promise<LockLightState | null> {
-  const data = await callLockEndpoint('/api/status');
-  if (!data || (data.bike_id && data.bike_id !== bike.id)) return null;
-  if (data.state === 'IN_USE_RIDING') return 'go';
-  if (data.state === 'IN_USE_TEMP_LOCKED') return 'stop';
-  if (data.state === 'AVAILABLE' || data.state === 'RETURNED' || data.physically_locked === true) return 'locked';
-  return null;
+export async function getLockStatus(bike: BicycleItem, bluetoothOnly = false): Promise<{ light: LockLightState | null; transport: LockTransport } | null> {
+  return withLock(bike, async ({ state }, _send, transport) => {
+    let light: LockLightState | null = null;
+    if (state === 'IN_USE_RIDING') light = 'go';
+    if (state === 'IN_USE_TEMP_LOCKED') light = 'stop';
+    if (state === 'AVAILABLE' || state === 'RETURNED') light = 'locked';
+    return { light, transport };
+  }, bluetoothOnly).catch(() => null);
 }
 
 /**
@@ -149,12 +186,12 @@ export async function getLockLightState(bike: BicycleItem): Promise<LockLightSta
  * Commands the ESP32 to close the MG996R C-Latch (0 deg), engage the SG90 Pin (90 deg),
  * turn ON the RED LOCKED LED (GPIO 21), and confirm the lock is closed.
  */
-export async function confirmLocked(bike: BicycleItem): Promise<boolean> {
-  const encodedToken = encodeURIComponent(activeTokenCache);
-  const data = await callLockEndpoint(`/api/return?token=${encodedToken}&bike_id=${encodeURIComponent(bike.id)}`);
-  if (data) {
-    return data.ok !== false && data.lock_confirmed !== false;
-  }
-  await wait(900);
-  return true;
+export async function confirmLocked(bike: BicycleItem, rideId: string | null, bluetoothOnly = false): Promise<LockTransport> {
+  const data = await command(bike, 'return', await rideToken(rideId), undefined, bluetoothOnly);
+  if (data.lock_confirmed !== true) throw new Error('The smart lock did not confirm closure.');
+  return data.transport;
+}
+
+export async function clearLockSession(rideId: string) {
+  await AsyncStorage.removeItem(tokenKey(rideId));
 }

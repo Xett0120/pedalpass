@@ -25,7 +25,7 @@ npm start
 ```
 
 Open http://localhost:4200 and sign in with an **admin** account (see `../docs/DOCUMENTATION.md` → Admin
-accounts). The database must have migrations up to `011_remove_bike.sql`.
+accounts). Apply `026_restore_retired_bikes.sql` after the earlier migrations to enable adding and restoring bikes.
 
 Production build: `npm run build` → upload `dist/web-angular/browser`.
 
@@ -37,7 +37,8 @@ Supabase exposes every database table as a REST API. The app calls it with Angul
 | Data | Endpoint | Methods used |
 | --- | --- | --- |
 | Sign in / renew session | `/auth/v1/token?grant_type=password` / `refresh_token` | POST |
-| Bikes | `/rest/v1/bikes` | GET (list, one bike), POST (add), PATCH (edit, make available) |
+| Bikes | `/rest/v1/bikes` | GET (list, one bike), PATCH (edit, make available) |
+| Add or restore a bike | `/rest/v1/rpc/add_or_restore_bike` | POST |
 | Remove a bike | `/rest/v1/rpc/remove_bike` | POST — deletes a never-used bike, retires one with history |
 | QR codes | `/rest/v1/rpc/bike_qr_codes`, `/rest/v1/rpc/regenerate_bike_qr` | POST |
 | Reports | `/rest/v1/work_orders` | GET, PATCH (change step, mark fixed) |

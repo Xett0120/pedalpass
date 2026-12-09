@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import { PedalPassLogo } from './PedalPassLogo';
 import './LoginScreen.css';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -54,10 +55,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onBack }) => 
               <span className="account-login__logo"><PedalPassLogo size={34} showOuterCard={false} /></span>
               <span><strong>PedalPass</strong><small>Admin Portal</small></span>
             </div>
-            <button type="button" className="account-login__back" onClick={onBack}>
-              <span className="material-symbols-outlined">home</span>
-              Website
-            </button>
+            <div className="account-login__actions">
+              <ThemeToggle />
+              <button type="button" className="account-login__back" onClick={onBack}>
+                <span className="material-symbols-outlined">home</span>
+                Website
+              </button>
+            </div>
           </header>
 
           <div className="account-login__form-wrap">
@@ -66,7 +70,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onBack }) => 
               Administrator access
             </div>
             <h1>Sign in to your account</h1>
-            <p className="account-login__intro">Manage campus bicycles, rider safety, maintenance, and reports.</p>
 
             <form className="account-login__form" onSubmit={handleSignIn}>
               <div className="account-login__field">
@@ -115,8 +118,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onBack }) => 
               )}
 
               <button type="submit" disabled={signingIn} className="account-login__submit">
-                <span className={`material-symbols-outlined ${signingIn ? 'account-login__spinner' : ''}`}>
-                  {signingIn ? 'progress_activity' : 'login'}
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  {signingIn ? 'hourglass_top' : 'login'}
                 </span>
                 {signingIn ? 'Signing in…' : 'Sign in'}
               </button>
@@ -130,10 +133,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onBack }) => 
           <div className="account-login__mascot-copy">
             <span className="account-login__status"><i /> Campus mobility operations</span>
             <h2>Keep every campus ride moving.</h2>
-            <p>One secure workspace for the entire PedalPass bicycle network.</p>
           </div>
           <div className="account-login__mascot-halo" />
-          <img src="/images/pedalpass-app-mascot.png" alt="PedalPass campus rider mascot" className="account-login__mascot" />
+          <img className="account-login__mascot" src="/images/pedalpass-uniform-mascot.png"
+            width="1254" height="1254" alt="PedalPass campus rider mascot" />
         </aside>
       </section>
     </main>

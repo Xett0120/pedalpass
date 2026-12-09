@@ -3,14 +3,14 @@
  * Flow: the admin contacts maintenance outside the app, sets the report to "Sent to maintenance", and when
  * maintenance says it's fixed, uses "Mark as fixed". Bike statuses follow automatically (migration 010).
  */
-import React, { useMemo, useState } from 'react';
-import { ScreenType, WorkOrderItem } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { WorkOrderItem } from '../types';
 import { supabase } from '../lib/supabase';
 import { fetchWorkOrders, formatTime, loadingText, useQuery } from '../lib/data';
 import { downloadCsv, isoDate } from '../lib/csv';
 
 type Props = {
-  onNavigate: (screen: ScreenType) => void;
+  resolvedId?: string;
   onOpen: (order: WorkOrderItem) => void;
   onBikeHistory: (bikeId: string) => void;
   /** Pre-filled search, e.g. a bike ID from the Maintenance List */
@@ -30,12 +30,20 @@ export const PRIORITY_TONE = { P1: 'bg-error/10 text-error', P2: 'bg-tertiary/10
 
 const hours = (ms: number) => (ms < 3600000 ? `${Math.round(ms / 60000)}m` : `${(ms / 3600000).toFixed(1)}h`);
 
-export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSearch = '' }: Props) {
+export function ReportsListScreen({ resolvedId, onOpen, onBikeHistory, initialSearch = '' }: Props) {
   const { data: orders, error, reload } = useQuery(() => fetchWorkOrders());
   const [tab, setTab] = useState<'open' | 'resolved' | 'all'>('open');
   const [priority, setPriority] = useState<'all' | WorkOrderItem['priority']>('all');
   const [search, setSearch] = useState(initialSearch);
   const [saving, setSaving] = useState('');
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+
+  useEffect(() => {
+    if (resolvedId) {
+      setFeedback({ text: `${resolvedId} marked as fixed.` });
+      void reload();
+    }
+  }, [resolvedId, reload]);
 
   const list = useMemo(() => {
     if (!orders) return [];
@@ -53,7 +61,7 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
     setSaving(order.id);
     const { error: err } = await supabase.from('work_orders').update({ status }).eq('id', order.id);
     setSaving('');
-    if (err) alert(`Could not update ${order.id}: ${err.message}`);
+    setFeedback(err ? { text: err.message, error: true } : { text: `${order.id} updated.` });
     reload();
   };
 
@@ -82,7 +90,7 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
   const avgFix = fixedWeek.length ? fixedWeek.reduce((s, o) => s + Date.parse(o.resolvedAt!) - Date.parse(o.createdAt), 0) / fixedWeek.length : null;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6 space-y-4">
+    <div className="admin-content space-y-5">
       <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-outline-variant/40">
         <Stat icon="list_alt" tone="text-primary-light" label="Open reports" value={open.length} />
         <Stat icon="dangerous" tone="text-error" label="Unsafe (P1) open" value={open.filter((o) => o.priority === 'P1').length} />
@@ -90,47 +98,36 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
         <Stat icon="verified" tone="text-success" label="Fixed this week" value={fixedWeek.length} note={avgFix ? `avg ${hours(avgFix)} to fix` : undefined} />
       </section>
 
-      <section className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-xl border border-outline-variant/60 bg-surface-container-lowest p-1">
-          {(['open', 'resolved', 'all'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-semibold ${tab === t ? 'bg-surface-container text-on-surface' : 'text-on-surface-variant'}`}
-            >
-              {t === 'open' ? 'Open' : t === 'resolved' ? 'Fixed' : 'All'}
-            </button>
-          ))}
-        </div>
-        <select
-          value={priority}
-          onChange={(e) => setPriority(e.target.value as typeof priority)}
-          className="px-3 py-2 rounded-xl border border-outline-variant/60 bg-surface-container-lowest text-sm"
-        >
-          <option value="all">All priorities</option>
-          <option value="P1">P1 – Unsafe</option>
-          <option value="P2">P2 – Medium</option>
-          <option value="P3">P3 – Minor</option>
-        </select>
-        <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/60">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search ticket, bike, issue, reporter…"
-            className="flex-1 bg-transparent text-sm outline-none"
-          />
-        </div>
-        <button onClick={exportCsv} className="px-4 py-2 rounded-full border border-outline-variant/60 bg-surface-container-lowest text-sm font-semibold hover:bg-surface-container flex items-center gap-1.5">
-          Export
-        </button>
+      <section className="admin-panel flex flex-wrap items-end gap-3" aria-label="Report filters">
+        <label className="admin-field flex-1 min-w-44">Search reports
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ticket, bike ID, issue or reporter" />
+        </label>
+        <label className="admin-field">Status
+          <select value={tab} onChange={(event) => setTab(event.target.value as typeof tab)}>
+            <option value="open">Open</option>
+            <option value="resolved">Fixed</option>
+            <option value="all">All</option>
+          </select>
+        </label>
+        <label className="admin-field">Priority
+          <select value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}>
+            <option value="all">All priorities</option>
+            <option value="P1">P1 – Unsafe</option>
+            <option value="P2">P2 – Medium</option>
+            <option value="P3">P3 – Minor</option>
+          </select>
+        </label>
+        <button onClick={exportCsv} className="admin-primary">Export reports</button>
       </section>
+
+      {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-sm text-error' : 'text-sm text-success'}>{feedback.text}</p>}
 
       <section className="space-y-3">
         {list.length === 0 && <p className="text-sm text-on-surface-variant py-10 text-center">No reports match these filters.</p>}
         {list.map((o) => {
           const fixed = o.status === 'Resolved';
           return (
-            <article key={o.id} className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 space-y-2">
+            <article key={o.id} className="admin-panel space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button onClick={() => onBikeHistory(o.bikeId)} className="text-sm font-mono font-bold text-primary-light hover:underline">
                   {o.bikeId}
@@ -155,10 +152,11 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
               </p>
               {o.resolutionNotes && <p className="text-xs text-on-surface-variant italic">“{o.resolutionNotes}”</p>}
 
-              {!fixed && (
+              {(
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-surface-container">
-                  <select
+                  {!fixed && <select
                     value={o.status}
+                    aria-label={`Status for ${o.id}`}
                     disabled={saving === o.id}
                     onChange={(e) => setStep(o, e.target.value as WorkOrderItem['status'])}
                     className="px-3 py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-sm"
@@ -168,12 +166,12 @@ export function ReportsListScreen({ onNavigate, onOpen, onBikeHistory, initialSe
                         {s.label}
                       </option>
                     ))}
-                  </select>
+                  </select>}
                   <button
                     onClick={() => onOpen(o)}
                     className="ml-auto px-4 py-2 bg-primary text-on-primary font-semibold text-sm rounded-full hover:bg-primary-container"
                   >
-                    Mark as fixed
+                    Review report
                   </button>
                 </div>
               )}

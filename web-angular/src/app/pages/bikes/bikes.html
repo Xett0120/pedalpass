@@ -1,20 +1,29 @@
 <div class="page">
-  <div class="page-head">
+  <div class="card page-head">
     <div class="row wrap grow">
-      <div class="search">
-        <span class="icon">search</span>
+      <label class="field grow">Search bikes
+
         <!-- two-way binding: typing updates `search`, and `search` updates the box -->
         <input class="input" [(ngModel)]="search" placeholder="Search code, lock or model" aria-label="Search bikes" />
-      </div>
-      <select class="input" style="width: 200px" [(ngModel)]="statusFilter" aria-label="Filter by status">
+      </label>
+      <label class="field">Status<select class="input" style="width: 200px" [(ngModel)]="statusFilter" aria-label="Filter by status">
         <option value="all">All statuses</option>
         @for (opt of statusOptions; track opt[0]) {
           <option [value]="opt[0]">{{ opt[1] }}</option>
         }
-      </select>
+      </select></label>
     </div>
+    <a class="btn" href="http://192.168.4.1/servo" target="_blank" rel="noreferrer" title="Connect to the smart lock’s Wi-Fi first">Servo calibration</a>
     <button class="btn primary" (click)="openAdd()" [disabled]="loading()"><span class="icon">add</span> Add bike</button>
   </div>
+
+  @if (queue()) {
+    <section class="card page-head">
+      <h2>Bikes due for maintenance</h2>
+      <button class="btn" (click)="clearQueue()">Show all bikes</button>
+      @if (dueError()) { <p class="error-text" role="alert">{{ dueError() }}</p> }
+    </section>
+  }
 
   <section class="card" style="padding: 0">
     @if (loading()) {
@@ -31,12 +40,12 @@
         @if (bikes().length === 0) {
           <p>No bikes yet. Click Add bike to add the first one.</p>
         } @else {
-          <p>No bike matches "{{ search() }}".</p>
+          <p>No bikes match these filters.</p>
         }
       </div>
     } @else {
       <div class="table-wrap">
-        <table>
+        <table class="stack-table">
           <thead>
             <tr><th>Bike</th><th>Status</th><th>Lock</th><th></th></tr>
           </thead>

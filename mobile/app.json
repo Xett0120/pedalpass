@@ -9,9 +9,21 @@
     "backgroundColor": "#f2f3f5",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.dyci.pedalpass"
+      "bundleIdentifier": "com.dyci.pedalpass",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "PedalPass connects to bicycle locks on the local Wi-Fi network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSExceptionDomains": {
+            "10.0.0.0/8": { "NSExceptionAllowsInsecureHTTPLoads": true },
+            "172.16.0.0/12": { "NSExceptionAllowsInsecureHTTPLoads": true },
+            "192.168.0.0/16": { "NSExceptionAllowsInsecureHTTPLoads": true }
+          }
+        }
+      }
     },
     "android": {
+      "icon": "./assets/android-icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#0B2984",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -39,7 +51,21 @@
           "photosPermission": "PedalPass lets you choose a photo of your school ID or COR for identity verification."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-dev-client",
+      [
+        "expo-build-properties",
+        {
+          "android": { "usesCleartextTraffic": true }
+        }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "PedalPass uses Bluetooth to connect to nearby bicycle locks."
+        }
+      ]
     ]
   }
 }

@@ -34,6 +34,8 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
   const { data: bikes, error, reload } = useQuery(fetchBikes);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<BicycleItem | null>(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<ShownStatus | ''>('');
   const [selectedModel, setSelectedModel] = useState('');
 
   if (!bikes) return <p className="px-4 lg:px-8 py-6 text-sm text-on-surface-variant">{loadingText(error)}</p>;
@@ -45,15 +47,28 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
     if (label && !models.has(key)) models.set(key, label);
   }
   const modelFilter = models.has(selectedModel) ? selectedModel : '';
-  const visibleBikes = modelFilter ? bikes.filter((bike) => bike.model.trim().toLowerCase() === modelFilter) : bikes;
+  const query = search.trim().toLowerCase();
+  const visibleBikes = bikes.filter((bike) =>
+    (!modelFilter || bike.model.trim().toLowerCase() === modelFilter) &&
+    (!status || shownStatus(bike) === status) &&
+    (!query || bike.id.toLowerCase().includes(query) || bike.nodeId.toLowerCase().includes(query)),
+  );
 
   return (
-    <div className="px-4 lg:px-8 py-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-on-surface-variant" aria-live="polite">
-          {modelFilter ? `${visibleBikes.length} of ${bikes.length}` : bikes.length} bikes at {STATION}
-        </p>
-        <label className="flex items-center gap-2 text-sm sm:ml-auto">
+    <div className="admin-content space-y-5">
+      <div className="admin-panel flex flex-wrap items-end gap-3">
+        <label className="admin-field flex-1 min-w-36">Search by bike or lock ID
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="BP-001" />
+        </label>
+        <label className="admin-field">Status
+          <select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}>
+            <option value="">All statuses</option>
+            {(Object.keys(BIKE_STATUS_LABEL) as ShownStatus[]).map((value) => (
+              <option key={value} value={value}>{BIKE_STATUS_LABEL[value]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="admin-field">
           <span>Model</span>
           <select value={modelFilter} onChange={(event) => setSelectedModel(event.target.value)}
             className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2">
@@ -69,7 +84,7 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
         </a>
         <button
           onClick={() => setAdding(true)}
-          className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+          className="admin-primary"
         >
           <span className="material-symbols-outlined text-[20px]">add</span>
           Add bike
@@ -78,7 +93,7 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
 
       <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="admin-stack-table w-full text-sm">
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-on-surface-variant">
                 <th className="text-left font-semibold px-6 py-4">Bike</th>
@@ -95,20 +110,20 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
                     <p className="font-bold text-on-surface">{b.id}</p>
                     <p className="text-xs text-on-surface-variant">{b.nodeId}</p>
                   </td>
-                  <td className="px-6 py-3.5">{b.model.trim() || 'Unspecified'}</td>
-                  <td className="px-6 py-3.5">
+                  <td data-label="Model" className="px-6 py-3.5">{b.model.trim() || 'Unspecified'}</td>
+                  <td data-label="Status" className="px-6 py-3.5">
                     <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${STATUS_PILL[shownStatus(b)]}`}>
                       {STATUS_SHORT[shownStatus(b)]}
                     </span>
                   </td>
-                  <td className="px-6 py-3.5 text-on-surface-variant">{b.status === 'in_use' ? 'Unlocked' : 'Locked'}</td>
+                  <td data-label="Lock" className="px-6 py-3.5 text-on-surface-variant">{b.status === 'in_use' ? 'Unlocked' : 'Locked'}</td>
                   <td className="px-6 py-3.5 text-right whitespace-nowrap">
                     <button
                       onClick={() => onHistory(b.id)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-outline-variant text-xs font-semibold text-on-surface hover:bg-surface-container hover:border-primary-light"
                     >
                       <span className="material-symbols-outlined text-[16px]">history</span>
-                      History
+                      View record
                     </button>
                     <button
                       onClick={() => setRemoving(b)}
@@ -265,15 +280,14 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
 
   const id = code.trim().toUpperCase();
   const passkey = pairingCode.trim();
-  const problem = !CODE.test(id)
+  const codeError = !CODE.test(id)
     ? 'Use the form BP-001 (BP, a dash and 3 digits) so the app can scan it.'
     : existing.some((b) => b.id === id)
       ? `${id} already exists.`
-      : !lock.trim()
-        ? 'Enter the smart lock ID.'
-        : !/^[0-9]{6}$/.test(passkey)
-          ? 'Enter the six-digit Bluetooth pairing code.'
-          : '';
+      : '';
+  const lockError = lock.trim() ? '' : 'Enter the smart lock ID.';
+  const pairingError = /^[0-9]{6}$/.test(passkey) ? '' : 'Enter the six-digit Bluetooth pairing code.';
+  const problem = codeError || lockError || pairingError;
 
   const save = async () => {
     if (problem) return;
@@ -347,11 +361,19 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
           <div className="p-5 space-y-3.5">
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-on-surface-variant">Bike code (printed on the QR)</span>
-              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="BP-011" className={`${field} font-mono font-semibold`} autoFocus />
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="BP-011" className={`${field} font-mono font-semibold`} aria-invalid={!!codeError} aria-describedby={codeError ? 'bike-code-error' : undefined} autoFocus />
+              {codeError && <span id="bike-code-error" className="block text-xs text-error">{codeError}</span>}
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-on-surface-variant">Smart lock ID</span>
-              <input value={lock} onChange={(e) => setLock(e.target.value.toUpperCase())} placeholder="PP-LOCK-011" className={field} />
+              <input value={lock} onChange={(e) => setLock(e.target.value.toUpperCase())} placeholder="PP-LOCK-011" className={field} aria-invalid={!!lockError} aria-describedby={lockError ? 'bike-lock-error' : undefined} />
+              {lockError && <span id="bike-lock-error" className="block text-xs text-error">{lockError}</span>}
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-on-surface-variant">Bluetooth pairing code (required)</span>
+              <input type="password" inputMode="numeric" autoComplete="off" required value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} className={field} aria-invalid={!!pairingError} aria-describedby={pairingError ? 'bike-pairing-help bike-pairing-error' : 'bike-pairing-help'} />
+              <span id="bike-pairing-help" className="block text-xs text-on-surface-variant">Enter the six digits shown in the lock’s Serial Monitor.</span>
+              {pairingError && <span id="bike-pairing-error" className="block text-xs text-error">{pairingError}</span>}
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-on-surface-variant">Bluetooth pairing code (required)</span>
@@ -365,7 +387,7 @@ function AddBike({ existing, onClose, onAdded }: { existing: BicycleItem[]; onCl
             <p className="text-xs text-on-surface-variant">
               Station: {STATION}
             </p>
-            {(problem || error) && <p className="text-sm text-error">{error || problem}</p>}
+            {error && <p role="alert" className="text-sm text-error">{error}</p>}
             <button
               onClick={save}
               disabled={!!problem || saving}

@@ -5,7 +5,6 @@ export type ScreenType =
   | 'scan'
   | 'active_ride'
   | 'ride_history'
-  | 'security'
   | 'maintenance'
   | 'resolution'
   | 'admin_dashboard'
@@ -47,6 +46,7 @@ export interface BicycleItem {
   status: 'available' | 'in_use' | 'inspection' | 'maintenance' | 'locked';
   imageUrl: string;
   nodeId: string;
+  updatedAt?: string;
 }
 
 export interface StationItem {

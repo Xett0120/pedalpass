@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Bike, BikeQr, STATUS_LABEL, ShownStatus, shownStatus } from '../../core/models';
 import { BikeInput, BikesService } from '../../core/bikes.service';
-import { errorMessage } from '../../core/supabase-api.service';
+import { errorMessage, SupabaseApi } from '../../core/supabase-api.service';
 import { ToastService } from '../../core/toast.service';
 import { QrImage } from '../../shared/qr-image';
 import { BikeForm } from './bike-form';
@@ -23,6 +23,11 @@ export class BikesPage implements OnInit {
   private bikesApi = inject(BikesService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private api = inject(SupabaseApi);
+  protected readonly queue = signal('');
+  protected readonly dueIds = signal<Set<string>>(new Set());
+  protected readonly dueError = signal('');
 
   protected readonly bikes = signal<Bike[]>([]);
   protected readonly loading = signal(true);
@@ -37,6 +42,7 @@ export class BikesPage implements OnInit {
     const q = this.search().trim().toLowerCase();
     return this.bikes().filter(
       (b) =>
+        (!this.queue() || this.dueIds().has(b.id)) &&
         (this.statusFilter() === 'all' || shownStatus(b) === this.statusFilter()) &&
         (!q || `${b.id} ${b.node_id} ${b.model}`.toLowerCase().includes(q)),
     );
@@ -56,7 +62,23 @@ export class BikesPage implements OnInit {
   });
 
   ngOnInit() {
+    this.route.queryParamMap.subscribe((params) => {
+      this.queue.set(params.get('queue') === 'service-due' ? 'service-due' : '');
+      if (this.queue()) this.loadDue();
+    });
     this.load();
+  }
+
+  protected loadDue() {
+    this.dueError.set('');
+    this.api.rpc<{ bike_id: string; rides_since_service: number; ride_interval: number }[]>('bike_service_usage').subscribe({
+      next: (rows) => this.dueIds.set(new Set(rows.filter((row) => row.rides_since_service >= row.ride_interval).map((row) => row.bike_id))),
+      error: (error) => this.dueError.set(errorMessage(error)),
+    });
+  }
+
+  protected clearQueue() {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { queue: null }, queryParamsHandling: 'merge' });
   }
 
   protected load() {

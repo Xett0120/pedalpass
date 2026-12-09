@@ -1,0 +1,124 @@
+:where(.mascot-arrival) {
+  --mascot-duration: 1.05s;
+  --mascot-delay: 80ms;
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.mascot-arrival__rider {
+  position: relative;
+}
+
+.mascot-arrival__rider img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 8px 14px rgb(25 39 65 / 18%));
+}
+
+.mascot-arrival__road {
+  position: absolute;
+  inset-inline: -44% 3%;
+  bottom: 8.5%;
+  height: clamp(14px, 3vw, 26px);
+  overflow: hidden;
+  border-top: 2px solid #8997aa;
+  border-radius: 999px;
+  background: #435269;
+  opacity: 0;
+}
+
+.mascot-arrival__road::after {
+  position: absolute;
+  inset: 50% -42px auto 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0 12px, #fff3c7 12px 33px, transparent 33px 42px);
+  content: '';
+}
+
+.landing-mascot .mascot-arrival__road { inset-inline-start: -100vw; }
+
+.landing-mascot.mascot-arrival--playing .mascot-arrival__rider::before {
+  position: absolute;
+  left: 3%;
+  bottom: 13%;
+  width: 24%;
+  height: 11%;
+  background:
+    radial-gradient(ellipse at 78% 65%, #a9b6c9 0 14%, transparent 37%),
+    radial-gradient(ellipse at 53% 48%, #a9b6c9 0 13%, transparent 32%),
+    radial-gradient(ellipse at 27% 34%, #a9b6c9 0 11%, transparent 28%);
+  filter: blur(3px);
+  content: '';
+  animation: mascot-smoke var(--mascot-duration) ease-out var(--mascot-delay) both;
+}
+
+@keyframes mascot-smoke {
+  0% { opacity: 0; transform: translateX(15%); }
+  32% { opacity: .75; }
+  100% { opacity: 0; transform: translate(-38%, -24%) scale(1.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-arrival__rider { opacity: 0; }
+
+  .mascot-arrival--playing .mascot-arrival__rider {
+    animation: mascot-ride-in-short 500ms ease-out both;
+  }
+
+  .landing-mascot.mascot-arrival--playing .mascot-arrival__road {
+    animation: mascot-road-in 140ms ease-out both, mascot-road-out 300ms ease-out 1.2s forwards;
+  }
+
+  .landing-mascot.mascot-arrival--playing .mascot-arrival__rider::before {
+    animation-duration: 500ms;
+    animation-delay: 0ms;
+  }
+
+  @keyframes mascot-ride-in-short {
+    from { opacity: 0; transform: translateX(var(--mascot-reduced-entry-offset, -48px)); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-arrival__rider { opacity: 0; }
+
+  .mascot-arrival--playing .mascot-arrival__rider {
+    animation: mascot-ride-in var(--mascot-duration) cubic-bezier(.19, .72, .24, 1) var(--mascot-delay) both;
+  }
+
+  .mascot-arrival--playing .mascot-arrival__road {
+    animation:
+      mascot-road-in 180ms ease-out var(--mascot-delay) both,
+      mascot-road-out 360ms ease-in-out calc(var(--mascot-delay) + var(--mascot-duration)) forwards;
+  }
+
+  .mascot-arrival--playing .mascot-arrival__road::after {
+    animation: mascot-lane-roll var(--mascot-duration) cubic-bezier(.19, .72, .24, 1) var(--mascot-delay) both;
+  }
+
+  @keyframes mascot-ride-in {
+    0% { opacity: 0; transform: translate3d(var(--mascot-entry-offset, -68%), 0, 0); }
+    24% { opacity: 1; }
+    100% { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes mascot-lane-roll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-42px); }
+  }
+}
+
+@keyframes mascot-road-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes mascot-road-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

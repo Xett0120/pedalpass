@@ -39,10 +39,10 @@ export const routes: Routes = [
         title: 'Reports · PedalPass',
       },
       {
-        path: 'approvals',
-        loadComponent: () => import('./pages/approvals/approvals').then((m) => m.ApprovalsPage),
-        data: { title: 'Identity Approvals' },
-        title: 'Approvals · PedalPass',
+        path: 'student-records',
+        loadComponent: () => import('./pages/student-records/student-records').then((m) => m.StudentRecordsPage),
+        data: { title: 'User Management' },
+        title: 'User Management ? PedalPass',
       },
       {
         path: 'activity',

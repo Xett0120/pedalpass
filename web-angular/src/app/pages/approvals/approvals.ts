@@ -23,6 +23,7 @@ export class ApprovalsPage implements OnInit {
   protected readonly busy = signal('');
   protected readonly rejecting = signal<string | null>(null); // rider id
   protected readonly reason = signal('');
+  protected readonly readableIds = signal<Record<string, boolean>>({});
   protected readonly zoom = signal<string | null>(null);
 
   ngOnInit() {
@@ -30,6 +31,7 @@ export class ApprovalsPage implements OnInit {
   }
 
   protected load() {
+    this.readableIds.set({});
     this.loading.set(true);
     this.error.set('');
     this.riders.pending().subscribe({
@@ -49,7 +51,11 @@ export class ApprovalsPage implements OnInit {
   }
 
   protected approve(rider: Profile) {
-    this.decide(rider, true);
+    if (this.readableIds()[rider.id] && this.photos()[rider.id]?.['id.jpg']) this.decide(rider, true);
+  }
+
+  protected setIdReadable(id: string, readable: boolean) {
+    this.readableIds.update((current) => ({ ...current, [id]: readable }));
   }
 
   protected reject(rider: Profile) {
