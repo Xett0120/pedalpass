@@ -14,7 +14,7 @@ import { StatusBadge } from '../../shared/status-badge';
   template: `
     <td>
       <strong>{{ bike().id }}</strong>
-      <div class="small muted">{{ bike().node_id }}</div>
+      <div class="small muted">{{ bike().model }}</div>
     </td>
     <td data-label="Status"><app-status-badge [bike]="bike()" /></td>
     <td data-label="Lock" class="muted">{{ bike().status === 'in_use' ? 'Unlocked' : 'Locked' }}</td>

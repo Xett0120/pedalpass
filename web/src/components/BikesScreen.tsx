@@ -1,5 +1,5 @@
 /**
- * Bikes — the whole fleet in one table: bike and lock ID, status and lock state,
+ * Bikes — the whole fleet in one table: bike ID, model, status and lock state,
  * with a History button per bike (BikeHistoryScreen) and "Add bike", which saves the bike and shows its
  * new QR code to print.
  * Lock state comes from the ride status until the smart locks report it themselves: a bike out on a
@@ -51,13 +51,13 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
   const visibleBikes = bikes.filter((bike) =>
     (!modelFilter || bike.model.trim().toLowerCase() === modelFilter) &&
     (!status || shownStatus(bike) === status) &&
-    (!query || bike.id.toLowerCase().includes(query) || bike.nodeId.toLowerCase().includes(query)),
+    (!query || bike.id.toLowerCase().includes(query) || bike.model.toLowerCase().includes(query)),
   );
 
   return (
     <div className="admin-content space-y-5">
       <div className="admin-panel flex flex-wrap items-end gap-3">
-        <label className="admin-field flex-1 min-w-36">Search by bike or lock ID
+        <label className="admin-field flex-1 min-w-36">Search by bike ID or model
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="BP-001" />
         </label>
         <label className="admin-field">Status
@@ -108,7 +108,6 @@ export function BikesScreen({ onHistory }: { onHistory: (bikeId: string) => void
                 <tr key={b.id} className="border-t border-outline-variant/60 hover:bg-surface-container-low">
                   <td className="px-6 py-3.5 whitespace-nowrap">
                     <p className="font-bold text-on-surface">{b.id}</p>
-                    <p className="text-xs text-on-surface-variant">{b.nodeId}</p>
                   </td>
                   <td data-label="Model" className="px-6 py-3.5">{b.model.trim() || 'Unspecified'}</td>
                   <td data-label="Status" className="px-6 py-3.5">
@@ -213,7 +212,7 @@ function RemoveBike({ bike, onClose, onRemoved }: { bike: BicycleItem; onClose: 
               <div>
                 <h3 className="text-lg font-semibold">Remove {bike.id}?</h3>
                 <p className="text-xs text-on-surface-variant">
-                  {bike.nodeId}
+                  {bike.model}
                 </p>
               </div>
             </div>

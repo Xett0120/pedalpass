@@ -23,8 +23,6 @@
         <table>
           <tbody>
             <tr><td class="muted">Model</td><td>{{ b.model }}</td></tr>
-            <tr><td class="muted">Smart lock</td><td>{{ b.node_id }}</td></tr>
-            <tr><td class="muted">Station</td><td>{{ b.station }}</td></tr>
             <tr><td class="muted">Open reports</td><td>{{ openReports() }}</td></tr>
             <tr><td class="muted">Last change</td><td>{{ b.updated_at | date: 'MMM d, y, h:mm a' }}</td></tr>
           </tbody>

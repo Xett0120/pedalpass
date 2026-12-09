@@ -17,8 +17,6 @@ const PRIORITY_LABEL = {
 type BikeRow = {
   id: string;
   model: string;
-  battery: number;
-  range_km: number;
   station: string;
   bay: string;
   status: BicycleItem['status'];
@@ -48,8 +46,6 @@ export type ActiveRide = { rideId: string; bike: BicycleItem; startedAt: number;
 const toBike = (row: BikeRow): BicycleItem => ({
   id: row.id,
   model: row.model,
-  battery: row.battery,
-  rangeKm: row.range_km,
   station: row.station,
   bay: row.bay,
   status: row.status,
@@ -121,15 +117,9 @@ export async function fetchRideHistory(userId: string): Promise<RideRecord[]> {
   return rows.map(toRide);
 }
 
-/** At or below this lock battery (%) a bike is Unavailable — same rule as min_ride_battery() in migration 011. */
-export const LOW_BATTERY = 20;
-export const isLowBattery = (b: BicycleItem) => b.battery <= LOW_BATTERY;
-/** Can be borrowed right now: docked, available and with enough lock battery. */
-export const isReady = (b: BicycleItem) => b.status === 'available' && !isLowBattery(b);
-
 /**
  * Server checks the QR code is the bike's current one, the rider is approved and has no other ride,
- * and the bike is available with enough lock battery, then starts the ride.
+ * and the bike is available, then starts the ride.
  */
 export async function startRide(bikeId: string, qrCode: string): Promise<{ rideId: string; startedAt: number; limitMinutes: number }> {
   const row = check<RideRow>(await supabase.rpc('start_ride', { p_bike_id: bikeId, p_qr_token: qrCode }));
