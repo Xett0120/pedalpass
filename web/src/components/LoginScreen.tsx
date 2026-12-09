@@ -131,7 +131,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onBack }) => 
         <aside className="account-login__mascot-panel">
           <div className="account-login__grid" />
           <div className="account-login__mascot-copy">
-            <span className="account-login__status"><i /> Campus mobility operations</span>
             <h2>Keep every campus ride moving.</h2>
           </div>
           <div className="account-login__mascot-halo" />

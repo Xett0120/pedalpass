@@ -72,10 +72,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
         <div className="landing-hero__glow landing-hero__glow--one" />
         <div className="landing-hero__glow landing-hero__glow--two" />
         <div className="landing-hero__copy">
-          <div className="landing-kicker landing-entrance landing-entrance--one">
-            <span className="landing-kicker__dot" />
-            Campus rides, made simple
-          </div>
           <h1 className="landing-entrance landing-entrance--two">
             Move around campus with <span>confidence.</span>
           </h1>
@@ -143,7 +139,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
         <div className="landing-operations__preview landing-reveal">
           <div className="landing-preview__topbar">
             <span className="landing-preview__brand"><PedalPassLogo size={25} showOuterCard={false} /> Operations</span>
-            <span className="landing-preview__live"><i /> Live workspace</span>
           </div>
           <div className="landing-preview__body">
             <div className="landing-preview__sidebar">
