@@ -781,7 +781,7 @@ const styles = StyleSheet.create({
   },
   notificationTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
   notificationSubtitle: { color: 'rgba(255,255,255,0.72)', fontSize: 11, marginTop: 2 },
-  markAllText: { color: colors.gold, fontSize: 11, fontWeight: '900' },
+  markAllText: { color: colors.primary, fontSize: 11, fontWeight: '900' },
   notificationList: { padding: 20, paddingBottom: 40, gap: 12 },
   notificationEyebrow: { color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   notificationCard: {

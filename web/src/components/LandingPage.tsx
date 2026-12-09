@@ -17,10 +17,10 @@ const operations = [
 ];
 
 const rideSteps = [
-  { icon: 'qr_code_scanner', label: 'Scan', detail: 'Identify the campus bicycle' },
-  { icon: 'lock_open', label: 'Unlock', detail: 'Open the connected smart lock' },
+  { icon: 'qr_code_scanner', label: 'Scan', detail: 'Scan the QR sticker in the PedalPass app' },
+  { icon: 'lock_open', label: 'Unlock', detail: 'Turn on Bluetooth, then tap Unlock' },
   { icon: 'directions_bike', label: 'Ride', detail: 'Travel across campus safely' },
-  { icon: 'task_alt', label: 'Return', detail: 'Secure the bicycle for the next rider' },
+  { icon: 'task_alt', label: 'Return', detail: 'Close the lock at Elida Covered Court and confirm the return in the app' },
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
@@ -69,13 +69,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
       </header>
 
       <section id="top" className="landing-hero">
-        <div className="landing-hero__glow landing-hero__glow--one" />
-        <div className="landing-hero__glow landing-hero__glow--two" />
         <div className="landing-hero__copy">
-          <div className="landing-kicker landing-entrance landing-entrance--one">
-            <span className="landing-kicker__dot" />
-            Campus rides, made simple
-          </div>
           <h1 className="landing-entrance landing-entrance--two">
             Move around campus with <span>confidence.</span>
           </h1>
@@ -92,10 +86,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
               Open Admin Portal
             </button>
           </div>
-          <div className="landing-hero__trust landing-entrance landing-entrance--five">
-            <span><span className="material-symbols-outlined">school</span>Built for the DYCI campus</span>
-            <span><span className="material-symbols-outlined">lock</span>Connected smart locks</span>
-          </div>
         </div>
 
         <div className={opening ? 'landing-hero__visual landing-hero__visual--opening' : 'landing-hero__visual'} aria-label="PedalPass campus rider illustration">
@@ -111,22 +101,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
           <div className="landing-mascot-wrap">
             <MascotArrival className="landing-mascot" alt="PedalPass rider cycling on a blue and gold bicycle" />
           </div>
-          <div className="landing-float-card landing-float-card--bike">
-            <span className="material-symbols-outlined">pedal_bike</span>
-            <span><small>Campus mobility</small><strong>Ready to ride</strong></span>
-          </div>
-          <div className="landing-float-card landing-float-card--lock">
-            <span className="material-symbols-outlined">lock_open</span>
-            <span><small>Smart access</small><strong>Scan and unlock</strong></span>
-          </div>
         </div>
       </section>
 
       <section id="how-it-works" className="landing-section landing-ride">
         <div className="landing-section__heading landing-reveal">
-          <span className="landing-section__eyebrow">The rider journey</span>
           <h2>From QR scan to secure return.</h2>
-          <p>A focused flow helps students and faculty get moving without unnecessary steps.</p>
+          <p>Pick up your bike at Elida Covered Court.</p>
         </div>
         <div className="landing-ride__track landing-reveal">
           <div className="landing-ride__progress" />
@@ -143,7 +124,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
         <div className="landing-operations__preview landing-reveal">
           <div className="landing-preview__topbar">
             <span className="landing-preview__brand"><PedalPassLogo size={25} showOuterCard={false} /> Operations</span>
-            <span className="landing-preview__live"><i /> Live workspace</span>
           </div>
           <div className="landing-preview__body">
             <div className="landing-preview__sidebar">
@@ -167,7 +147,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
         </div>
 
         <div className="landing-operations__copy landing-reveal">
-          <span className="landing-section__eyebrow">Behind every ride</span>
           <h2>A clearer view for campus operations.</h2>
           <p className="landing-operations__lead">The admin portal brings the daily work of PedalPass into one consistent dashboard.</p>
           <div className="landing-operation-list">
@@ -184,7 +163,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onAdminLogin }) => {
       <section id="about" className="landing-section landing-about landing-reveal">
         <div className="landing-about__seal"><DyciLogo size={82} /></div>
         <div className="landing-about__copy">
-          <span className="landing-section__eyebrow">Designed for DYCI</span>
           <h2>Campus mobility that feels connected to campus life.</h2>
           <p>PedalPass supports a practical bicycle-sharing experience for the Dr. Yanga&apos;s Colleges, Inc. community in Bocaue, Bulacan.</p>
         </div>

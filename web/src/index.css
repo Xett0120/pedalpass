@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Dark admin theme: near-black surfaces, raised cards, PedalPass blue accent, DYCI gold for highlights */
+/* PedalPass theme tokens for navy and warm neutral surfaces. */
 @theme {
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   --color-background: #111114;
@@ -19,21 +19,21 @@
   --color-inverse-on-surface: #111114;
   --color-outline: #74747f;
   --color-outline-variant: #33333b;
-  --color-surface-tint: #1a3fae;
+  --color-surface-tint: #19254b;
 
   /* Admin accent 1: PedalPass navy. Lighter values are shades of the same color family. */
-  --color-primary: #1a3fae; /* fills: buttons, active menu item */
+  --color-primary: #19254b; /* fills: buttons, active menu item */
   --color-on-primary: #ffffff;
-  --color-primary-container: #2350c8; /* hover on fills */
+  --color-primary-container: #2c3b62; /* hover on fills */
   --color-on-primary-container: #ffffff;
-  --color-inverse-primary: #0b2984;
+  --color-inverse-primary: #19254b;
   --color-primary-light: #7f9cf3; /* text, links, chart lines and bars, tinted badges */
 
-  /* Admin accent 2: DYCI gold. */
+  /* DYCI yellow accent. */
   --color-primary-fixed: #f5b82e;
   --color-primary-fixed-dim: #dfa01e;
-  --color-on-primary-fixed: #2b1a00;
-  --color-on-primary-fixed-variant: #6b4700;
+  --color-on-primary-fixed: #19254b;
+  --color-on-primary-fixed-variant: #62492f;
 
   --color-secondary: #7f9cf3;
   --color-on-secondary: #111114;
@@ -44,9 +44,9 @@
   --color-on-secondary-fixed: #e3eaff;
   --color-on-secondary-fixed-variant: #bccdfd;
 
-  /* Attention states reuse the gold accent. */
+  /* Attention states. */
   --color-tertiary: #f5b82e;
-  --color-on-tertiary: #2b1a00;
+  --color-on-tertiary: #19254b;
   --color-tertiary-container: #3a2d0c;
   --color-on-tertiary-container: #fcd877;
   --color-tertiary-fixed: #ffdf8d;
@@ -54,9 +54,9 @@
   --color-on-tertiary-fixed: #261600;
   --color-on-tertiary-fixed-variant: #fcd877;
 
-  /* Destructive and problem states use gold plus explicit labels/icons, not a third red accent. */
+  /* Destructive and problem states. */
   --color-error: #f5b82e;
-  --color-on-error: #2b1a00;
+  --color-on-error: #19254b;
   --color-error-container: #3a2d0c;
   --color-on-error-container: #fcd877;
 
@@ -118,31 +118,31 @@ body {
 /* Shared palette for the public site and admin portal. */
 :root {
   color-scheme: light;
-  --color-background: #f8f7f3;
+  --color-background: #f5f5f4;
   --color-surface: #fff;
   --color-surface-dim: #fff;
   --color-surface-bright: #fff;
-  --color-surface-variant: #eeeff2;
+  --color-surface-variant: #eeece8;
   --color-surface-container-lowest: #fff;
-  --color-surface-container-low: #f8f9fb;
-  --color-surface-container: #eff2f7;
-  --color-surface-container-high: #e9edf4;
-  --color-surface-container-highest: #e0e6ef;
-  --color-on-surface: #152443;
-  --color-on-surface-variant: #4e5b70;
-  --color-outline: #657287;
-  --color-outline-variant: #d4dae4;
+  --color-surface-container-low: #f7f6f4;
+  --color-surface-container: #efede9;
+  --color-surface-container-high: #e9e6e1;
+  --color-surface-container-highest: #e2ded8;
+  --color-on-surface: #19254b;
+  --color-on-surface-variant: #4c5366;
+  --color-outline: #555d70;
+  --color-outline-variant: #d7d3ce;
   --color-primary: #f5b82e;
-  --color-on-primary: #211900;
+  --color-on-primary: #19254b;
   --color-primary-container: #efad1e;
-  --color-on-primary-container: #211900;
-  --color-primary-light: #274b91;
-  --color-secondary: #5976ac;
-  --color-secondary-container: #eaf0fb;
-  --color-on-secondary-container: #203d70;
+  --color-on-primary-container: #19254b;
+  --color-primary-light: #293a66;
+  --color-secondary: #465778;
+  --color-secondary-container: #efede9;
+  --color-on-secondary-container: #263758;
   --color-tertiary: #80590d;
   --color-tertiary-container: #fff2d2;
-  --color-on-tertiary-container: #705010;
+  --color-on-tertiary-container: #65482d;
   --color-error: #a22d3e;
   --color-on-error: #fff;
   --color-error-container: #fbe9ec;
@@ -150,9 +150,9 @@ body {
   --color-success: #246550;
   --color-success-container: #e7f4ed;
   --color-on-success-container: #215943;
-  --color-focus: #345a9d;
-  --color-panel-border: #e3e6ed;
-  --color-panel-hover: #fafbff;
+  --color-focus: #364a78;
+  --color-panel-border: #e1ddd8;
+  --color-panel-hover: #f9f8f6;
   --admin-shadow: 0 2px 4px rgb(25 39 65 / 4%), 0 7px 20px rgb(25 39 65 / 5%);
 }
 
@@ -209,9 +209,9 @@ body {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-background: #101624;
-  --color-surface: #151e30;
-  --color-surface-dim: #121a2a;
+  --color-background: #121b33;
+  --color-surface: #18223c;
+  --color-surface-dim: #151f38;
   --color-surface-bright: #1f2c44;
   --color-surface-variant: #293650;
   --color-surface-container-lowest: #192338;
@@ -219,17 +219,17 @@ body {
   --color-surface-container: #23304a;
   --color-surface-container-high: #293854;
   --color-surface-container-highest: #32415c;
-  --color-on-surface: #eef2fc;
-  --color-on-surface-variant: #bac6da;
-  --color-outline: #9aaac4;
+  --color-on-surface: #f3f1ed;
+  --color-on-surface-variant: #cbc9c6;
+  --color-outline: #b6b3af;
   --color-outline-variant: #3d4b66;
-  --color-primary-light: #adc4ff;
-  --color-secondary: #9db8f2;
+  --color-primary-light: #ddd5ca;
+  --color-secondary: #cfc3b5;
   --color-secondary-container: #27395b;
-  --color-on-secondary-container: #d5e2ff;
+  --color-on-secondary-container: #ece5da;
   --color-tertiary: #f7ce75;
   --color-tertiary-container: #3e321f;
-  --color-on-tertiary-container: #ffe3a8;
+  --color-on-tertiary-container: #f3dfc5;
   --color-error: #ffadba;
   --color-on-error: #541724;
   --color-error-container: #492732;
@@ -237,7 +237,7 @@ body {
   --color-success: #8ee0b9;
   --color-success-container: #213d36;
   --color-on-success-container: #a0e8c5;
-  --color-focus: #adc4ff;
+  --color-focus: #ddd5ca;
   --color-panel-border: #35435e;
   --color-panel-hover: #23304a;
   --admin-shadow: 0 2px 4px rgb(0 0 0 / 17%), 0 7px 20px rgb(0 0 0 / 24%);
@@ -418,20 +418,20 @@ body {
   .admin-portal:has(.analytics-report) {
     display: block;
     background: white;
-    color: #152443;
+    color: #19254b;
     --color-background: white;
     --color-surface-container-lowest: white;
-    --color-surface-container-low: #f8f9fb;
-    --color-surface-container: #eff2f7;
-    --color-surface-container-high: #e9edf4;
-    --color-surface-container-highest: #e0e6ef;
-    --color-on-surface: #152443;
-    --color-on-surface-variant: #4e5b70;
-    --color-outline: #657287;
-    --color-outline-variant: #d4dae4;
-    --color-panel-border: #e3e6ed;
-    --color-primary-light: #274b91;
-    --color-secondary: #5976ac;
+    --color-surface-container-low: #f7f6f4;
+    --color-surface-container: #efede9;
+    --color-surface-container-high: #e9e6e1;
+    --color-surface-container-highest: #e2ded8;
+    --color-on-surface: #19254b;
+    --color-on-surface-variant: #4c5366;
+    --color-outline: #555d70;
+    --color-outline-variant: #d7d3ce;
+    --color-panel-border: #e1ddd8;
+    --color-primary-light: #293a66;
+    --color-secondary: #465778;
     --color-success: #246550;
     --color-error: #a22d3e;
     --admin-shadow: none;
@@ -453,7 +453,7 @@ body {
   .analytics-print-only h1 { font-size: 20pt; font-weight: 750; }
   .analytics-print-only h2 { font-size: 13pt; font-weight: 700; }
   .analytics-print-only table { width: 100%; border-collapse: collapse; margin-top: 8pt; font-size: 10pt; }
-  .analytics-print-only :is(th, td) { border-bottom: 1px solid #d4dae4; padding: 5pt; text-align: left; }
+  .analytics-print-only :is(th, td) { border-bottom: 1px solid #d7d3ce; padding: 5pt; text-align: left; }
   .analytics-print-only tr { break-inside: avoid; }
 }
 
