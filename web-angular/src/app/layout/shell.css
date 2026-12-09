@@ -2,7 +2,7 @@
 
 .sidebar {
   width: 240px; flex: none; position: sticky; top: 0; height: 100vh;
-  background: #0c0c0e; border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 22px;
+  background: var(--surface); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 22px;
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 18px; font-weight: 800; padding: 0 8px; text-decoration: none; }
 nav { display: grid; gap: 4px; }
@@ -11,12 +11,12 @@ nav { display: grid; gap: 4px; }
   color: var(--muted); font-weight: 500; text-decoration: none;
 }
 .nav-link:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
-.nav-link.active { background: var(--navy); color: #fff; font-weight: 700; box-shadow: 0 6px 20px -6px rgba(26, 63, 174, 0.8); }
+.nav-link.active { background: #eaf0fb; color: var(--text); font-weight: 700; }
 
 .main { flex: 1; min-width: 0; }
 .topbar {
   position: sticky; top: 0; z-index: 20; height: 72px; padding: 0 32px; display: flex; align-items: center; gap: 12px;
-  background: rgba(17, 17, 20, 0.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  background: rgb(248 247 243 / 94%); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
 }
 .topbar h1 { font-size: 19px; }
 .menu-btn { display: none; }
@@ -29,7 +29,7 @@ nav { display: grid; gap: 4px; }
 .account-btn > .icon { color: var(--gold); }
 .account-menu {
   position: absolute; right: 0; top: calc(100% + 8px); width: 240px; padding: 10px; display: grid; gap: 6px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--panel-shadow);
 }
 .account-menu p { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; }
 .account-menu .btn { justify-content: flex-start; }

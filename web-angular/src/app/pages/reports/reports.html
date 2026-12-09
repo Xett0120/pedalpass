@@ -5,22 +5,21 @@
     <div class="card"><p class="stat-label"><span class="icon" style="color: var(--gold)">call</span> Maintenance not contacted</p><p class="stat-value">{{ newCount() }}</p></div>
   </section>
 
-  <div class="page-head">
-    <div class="segmented" role="tablist">
+  <div class="card page-head">
+    <div class="segmented" role="group" aria-label="Status">
       <button [class.on]="tab() === 'open'" (click)="tab.set('open')">Open</button>
       <button [class.on]="tab() === 'fixed'" (click)="tab.set('fixed')">Fixed</button>
       <button [class.on]="tab() === 'all'" (click)="tab.set('all')">All</button>
     </div>
-    <select class="input" style="width: 180px" [(ngModel)]="priority" aria-label="Priority">
+    <label class="field">Priority<select class="input" style="width: 180px" [(ngModel)]="priority" aria-label="Priority">
       <option value="all">All priorities</option>
       <option value="P1">P1 – Unsafe</option>
       <option value="P2">P2 – Medium</option>
       <option value="P3">P3 – Minor</option>
-    </select>
-    <div class="search">
-      <span class="icon">search</span>
+    </select></label>
+    <label class="field grow">Search reports
       <input class="input" [(ngModel)]="search" placeholder="Search ticket, bike, problem or reporter" aria-label="Search reports" />
-    </div>
+    </label>
   </div>
 
   @if (loading()) {
@@ -51,17 +50,17 @@
         @if (r.resolution_notes) {
           <em class="small muted">"{{ r.resolution_notes }}"</em>
         }
-        @if (r.status !== 'Resolved') {
           <div class="row wrap" style="border-top: 1px solid var(--line); padding-top: 10px">
-            <select class="input" style="width: auto" [ngModel]="r.status" (ngModelChange)="setStep(r, $event)" [disabled]="busy() === r.id" aria-label="Report step">
+            @if (r.status !== 'Resolved') {
+            <select class="input" style="width: min(100%, 280px)" [ngModel]="r.status" (ngModelChange)="setStep(r, $event)" [disabled]="busy() === r.id" aria-label="Report step">
               @for (s of steps; track s) {
                 <option [value]="s">{{ s | reportStep }}</option>
               }
             </select>
+            }
             <span class="grow"></span>
-            <button class="btn primary small" (click)="fixing.set(r)"><span class="icon">verified</span> Mark as fixed</button>
+            <button class="btn primary small" (click)="review(r)"><span class="icon">description</span> Review report</button>
           </div>
-        }
       </article>
     } @empty {
       <div class="card state">
@@ -73,5 +72,5 @@
 </div>
 
 @if (fixing(); as r) {
-  <app-mark-fixed-dialog [report]="r" [busy]="busy() === r.id" (fixed)="markFixed(r, $event)" (cancelled)="fixing.set(null)" />
+  <app-mark-fixed-dialog [report]="r" [error]="saveError()" [busy]="busy() === r.id" (fixed)="markFixed(r, $event)" (cancelled)="fixing.set(null)" />
 }

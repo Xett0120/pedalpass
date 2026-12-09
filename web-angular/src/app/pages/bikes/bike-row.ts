@@ -16,10 +16,10 @@ import { StatusBadge } from '../../shared/status-badge';
       <strong>{{ bike().id }}</strong>
       <div class="small muted">{{ bike().node_id }}</div>
     </td>
-    <td><app-status-badge [bike]="bike()" /></td>
-    <td class="muted">{{ bike().status === 'in_use' ? 'Unlocked' : 'Locked' }}</td>
+    <td data-label="Status"><app-status-badge [bike]="bike()" /></td>
+    <td data-label="Lock" class="muted">{{ bike().status === 'in_use' ? 'Unlocked' : 'Locked' }}</td>
     <td class="actions">
-      <button class="btn small" (click)="history.emit(bike().id)"><span class="icon">history</span> History</button>
+      <button class="btn small" (click)="history.emit(bike().id)"><span class="icon">history</span> View record</button>
       <button class="btn small" (click)="edit.emit(bike())"><span class="icon">edit</span> Edit</button>
       <button
         class="btn small danger"

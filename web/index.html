@@ -11,12 +11,26 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/pedalpass-icon.svg" />
     <link rel="apple-touch-icon" href="/pedalpass-icon.svg" />
+    <link rel="preload" as="image" href="/images/pedalpass-uniform-mascot.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+    <script>
+      try {
+        if (localStorage.getItem('pedalpass-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      } catch {
+        // Use the default light theme when storage is unavailable.
+      }
+    </script>
+    <style>
+      html { background: #f8f7f3; }
+      html[data-theme="dark"] { background: #101624; color-scheme: dark; }
+    </style>
   </head>
-  <body class="bg-[#111114] text-[#f1f1f4] antialiased selection:bg-[#1a3fae] selection:text-white">
+  <body class="antialiased selection:bg-[#1a3fae] selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

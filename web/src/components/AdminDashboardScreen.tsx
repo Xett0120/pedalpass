@@ -1,18 +1,17 @@
 /**
- * Dashboard — the admin home page in a dark card grid: rides and ready bikes with trends, most used bikes,
- * a rides-per-day line chart, reports (open vs fixed), riders (students vs faculty/staff) and a fleet overview.
+ * Dashboard — the admin home page: rides and ready bikes with trends, most used bikes,
+ * a rides-per-day line chart, riders (students vs faculty/staff) and bike availability by model.
  */
 import React, { useMemo } from 'react';
 import { Donut, TrendChart } from './charts';
 import { ScreenType } from '../types';
 import { StaffProfile } from '../lib/auth';
 import { supabase } from '../lib/supabase';
-import { fetchBikes, fetchWorkOrders, isReady, loadingText, useQuery } from '../lib/data';
+import { fetchBikes, isReady, loadingText, useQuery } from '../lib/data';
 
 interface AdminDashboardScreenProps {
   profile: StaffProfile;
   onNavigate: (screen: ScreenType) => void;
-  onOpenBike: (bikeId: string) => void;
 }
 
 const DAY = 86400000;
@@ -21,36 +20,29 @@ async function load() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() - 59); // this 30 days + the 30 before, for the comparison
-  const [bikes, orders, profiles, rides, serviceUsage] = await Promise.all([
+  const [bikes, profiles, rides] = await Promise.all([
     fetchBikes(),
-    fetchWorkOrders(),
     supabase.from('profiles').select('role, member_type, verification_status'),
     supabase.from('rides').select('bike_id, started_at').gte('started_at', start.toISOString()).limit(50000),
-    supabase.rpc('bike_service_usage'),
   ]);
   for (const r of [profiles, rides]) if (r.error) throw r.error;
   return {
     bikes,
-    orders,
-    dueForService: serviceUsage.error ? null : (serviceUsage.data ?? []).filter((row: { rides_since_service: number; ride_interval: number }) => row.rides_since_service >= row.ride_interval).length,
     riders: profiles.data!.filter((p) => p.role === 'user'),
     rides: rides.data!.map((r) => ({ bikeId: r.bike_id as string, t: Date.parse(r.started_at) })),
   };
 }
 
-export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onNavigate }) => {
+export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = (props) => {
   const { data, error } = useQuery(load);
   if (!data) return <p className="px-4 lg:px-8 py-6 text-sm text-on-surface-variant">{loadingText(error)}</p>;
-  return <Dashboard data={data} onNavigate={onNavigate} />;
+  return <Dashboard data={data} {...props} />;
 };
 
 function Dashboard({
   data,
   onNavigate,
-}: {
-  data: Awaited<ReturnType<typeof load>>;
-  onNavigate: (s: ScreenType) => void;
-}) {
+}: AdminDashboardScreenProps & { data: Awaited<ReturnType<typeof load>> }) {
   const today = new Date().setHours(0, 0, 0, 0);
   const from30 = today - 29 * DAY;
   const from60 = today - 59 * DAY;
@@ -62,20 +54,26 @@ function Dashboard({
       const start = from30 + i * DAY;
       return { t: start, n: last30.filter((r) => r.t >= start && r.t < start + DAY).length };
     });
-    const open = data.orders.filter((o) => o.status !== 'Resolved');
-    const fixed30 = data.orders.filter((o) => o.resolvedAt && Date.parse(o.resolvedAt) >= from30);
     return {
       rides30: last30.length,
       change: prev30.length ? ((last30.length - prev30.length) / prev30.length) * 100 : null,
       today: last30.filter((r) => r.t >= today).length,
       perDay,
-      open,
-      fixed30,
     };
   }, [data, from30, from60, today]);
 
   const { bikes, riders } = data;
   const ready = bikes.filter(isReady).length;
+  const byModel = new Map<string, { label: string; ready: number; total: number }>();
+  for (const bike of bikes) {
+    const model = bike.model?.trim() ?? '';
+    const key = model.toLowerCase();
+    const counts = byModel.get(key) ?? { label: model || 'Unspecified model', ready: 0, total: 0 };
+    counts.total++;
+    if (isReady(bike)) counts.ready++;
+    byModel.set(key, counts);
+  }
+  const models = [...byModel].sort((left, right) => left[1].label.localeCompare(right[1].label));
   const inUse = bikes.filter((b) => b.status === 'in_use').length;
   const inspection = bikes.filter((b) => b.status === 'inspection').length;
   const maintenance = bikes.filter((b) => b.status === 'maintenance').length;
@@ -84,9 +82,9 @@ function Dashboard({
   const verified = riders.filter((p) => p.verification_status === 'approved').length;
 
   return (
-    <div className="px-4 lg:px-8 py-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-5">
+    <div className="admin-content grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-5">
       {/* Rides */}
-      <Card className="xl:col-span-4" icon="route" title="Rides (30 days)" link={{ label: 'View analytics', onClick: () => onNavigate('analytics') }}>
+      <Card className="xl:col-span-6" icon="route" title="Rides (30 days)" link={{ label: 'View analytics', onClick: () => onNavigate('analytics') }}>
         <p className="text-4xl font-bold tracking-tight">{v.rides30.toLocaleString()}</p>
         <p className="text-sm mt-2 text-on-surface-variant">
           {v.change !== null && (
@@ -100,7 +98,7 @@ function Dashboard({
       </Card>
 
       {/* Ready bikes */}
-      <Card className="xl:col-span-4" icon="pedal_bike" title="Bikes ready to ride" link={{ label: 'View maintenance', onClick: () => onNavigate('maintenance_list') }}>
+      <Card className="xl:col-span-6" icon="pedal_bike" title="Bikes ready to ride" link={{ label: 'View bikes', onClick: () => onNavigate('bikes') }}>
         <p className="text-4xl font-bold tracking-tight">
           {ready}
           <span className="text-xl text-on-surface-variant font-medium"> / {bikes.length}</span>
@@ -111,16 +109,9 @@ function Dashboard({
         </p>
       </Card>
 
-      <Card className="md:col-span-2 xl:col-span-4" icon="build" title="Routine maintenance"
-        link={{ label: 'Open maintenance list', onClick: () => onNavigate('maintenance_list') }}>
-        <p className="text-4xl font-bold tracking-tight">{data.dueForService ?? '—'}</p>
-        <p className="mt-2 text-sm text-on-surface-variant">
-          {data.dueForService === null ? 'Service counts unavailable' : 'Bikes due for service'}
-        </p>
-      </Card>
 
       {/* Rides per day */}
-      <Card className="md:col-span-2 xl:col-span-8" icon="show_chart" title="Ride per day" badge="Last 30 days">
+      <Card className="md:col-span-2 xl:col-span-12" icon="show_chart" title="Rides per day" badge="Last 30 days">
         <TrendChart
           points={v.perDay.map((p) => {
             const label = new Date(p.t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
@@ -130,29 +121,8 @@ function Dashboard({
         />
       </Card>
 
-      {/* Reports */}
-      <Card className="xl:col-span-4" icon="list_alt" title="Reports" link={{ label: 'List of reports', onClick: () => onNavigate('maintenance') }}>
-        <div className="flex items-center gap-5">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-4 flex-1 min-w-0">
-            <Mini dot="bg-tertiary" label="Open" value={v.open.length} />
-            <Mini dot="bg-primary-light" label="Fixed · 30d" value={v.fixed30.length} />
-            <Mini dot="bg-error" label="Unsafe" value={v.open.filter((o) => o.priority === 'P1').length} />
-            <Mini dot="bg-outline" label="Not called" value={v.open.filter((o) => o.status === 'Reported / Queued').length} />
-          </div>
-          <Donut
-            size={96}
-            parts={[
-              { value: v.fixed30.length, color: 'var(--color-primary-light)', label: 'Fixed' },
-              { value: v.open.length, color: 'var(--color-tertiary)', label: 'Open' },
-            ]}
-            center={String(v.open.length)}
-            caption="open"
-          />
-        </div>
-      </Card>
-
       {/* Riders */}
-      <Card className="xl:col-span-8" icon="group" title="Riders" link={{ label: 'Approvals', onClick: () => onNavigate('verifications') }}>
+      <Card className="xl:col-span-8" icon="group" title="Riders" link={{ label: 'User Management', onClick: () => onNavigate('users') }}>
         <p className="text-xs text-on-surface-variant -mt-2 mb-4">{riders.length} registered riders</p>
         <div className="flex items-center gap-6">
           <div className="flex-1 space-y-4">
@@ -165,14 +135,19 @@ function Dashboard({
         </div>
       </Card>
 
-      {/* Fleet overview */}
-      <Card className="xl:col-span-4" icon="directions_bike" title="Fleet overview" link={{ label: 'Bike history', onClick: () => onNavigate('bike_history') }}>
-        <dl className="space-y-3.5 text-sm">
-          <Line icon="check_circle" tone="text-success" label="Available" value={ready} />
-          <Line icon="pedal_bike" tone="text-primary-light" label="In use" value={inUse} />
-          <Line icon="search" tone="text-tertiary" label="Under inspection" value={inspection} />
-          <Line icon="build" tone="text-error" label="Under maintenance" value={maintenance} />
-        </dl>
+      <Card className="xl:col-span-4" icon="directions_bike" title="Available bikes by model" link={{ label: 'View bikes', onClick: () => onNavigate('bikes') }}>
+        {models.length ? (
+          <dl className="divide-y divide-outline-variant/60 text-sm">
+            {models.map(([key, model]) => (
+              <div key={key} className="flex items-center justify-between gap-3 py-2">
+                <dt className="min-w-0 break-words font-semibold">{model.label}</dt>
+                <dd className="shrink-0 whitespace-nowrap text-on-surface-variant tabular-nums">
+                  <strong className={model.ready ? 'text-success' : 'text-on-surface'}>{model.ready}</strong> of {model.total} available
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : <p className="text-sm text-on-surface-variant">No bikes in the fleet.</p>}
       </Card>
     </div>
   );
@@ -194,9 +169,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-5 flex flex-col ${className}`}>
+    <section className={`admin-panel flex flex-col min-w-0 ${className}`}>
       <div className="flex items-center gap-2.5 mb-4">
-        <h3 className="text-base font-semibold">{title}</h3>
+        <Icon name={icon} /><h3 className="text-base font-semibold">{title}</h3>
         {badge && <span className="ml-auto text-xs px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant">{badge}</span>}
       </div>
       <div className="flex-1">{children}</div>
@@ -206,27 +181,6 @@ function Card({
         </button>
       )}
     </section>
-  );
-}
-
-function Mini({ dot, label, value }: { dot: string; label: string; value: number }) {
-  return (
-    <div>
-      <p className="text-xs text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
-        <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
-        {label}
-      </p>
-      <p className="text-lg font-semibold mt-0.5">{value}</p>
-    </div>
-  );
-}
-
-function Line({ icon, tone, label, value }: { icon: string; tone: string; label: string; value: number }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <dt className="text-on-surface-variant">{label}</dt>
-      <dd className="ml-auto font-semibold">{value}</dd>
-    </div>
   );
 }
 
@@ -240,4 +194,8 @@ function HBar({ label, value, max, color }: { label: string; value: number; max:
       <span className="text-right font-semibold">{value}</span>
     </div>
   );
+}
+
+function Icon({ name }: { name: string }) {
+  return <span className="material-symbols-outlined admin-icon" aria-hidden="true">{name}</span>;
 }

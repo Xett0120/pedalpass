@@ -14,7 +14,6 @@
       <div class="account-login__form-wrap">
         <div class="account-login__eyebrow"><span class="icon">admin_panel_settings</span> Administrator access</div>
         <h1>Sign in to your account</h1>
-        <p class="account-login__intro">Manage campus bicycles, rider safety, maintenance, and reports.</p>
 
         <form class="account-login__form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <div class="account-login__field">
@@ -59,7 +58,6 @@
       <div class="account-login__mascot-copy">
         <span class="account-login__status"><i></i> Campus mobility operations</span>
         <h2>Keep every campus ride moving.</h2>
-        <p>One secure workspace for the entire PedalPass bicycle network.</p>
       </div>
       <div class="account-login__mascot-halo"></div>
       <button type="button" class="account-login__mascot-button" [class.shaking]="mascotShaking()" (click)="shakeMascot()" (animationend)="mascotShaking.set(false)" aria-label="Shake the PedalPass mascot">

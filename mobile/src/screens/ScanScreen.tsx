@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, NativeModules, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import jsQR from 'jsqr';
 import { BicycleItem, ScreenType, UserProfile } from '../types';
@@ -10,6 +10,7 @@ import { clearLockSession, parseBikeQr, unlockBike } from '../services/lockServi
 import {
   cancelRide,
   fetchBike,
+  fetchBluetoothPairingPasskey,
   isLowBattery,
   requestUnlockToken,
   startRide,
@@ -22,7 +23,7 @@ type Props = {
   hasActiveRide: boolean;
   onNavigate: (screen: ScreenType) => void;
   /** `ride` is the Supabase ride created by start_ride (absent in mock-data mode). */
-  onStartRide: (bike: BicycleItem, ride: { rideId: string; startedAt: number; limitMinutes: number }) => void;
+  onStartRide: (bike: BicycleItem, ride: { rideId: string; startedAt: number; limitMinutes: number }) => Promise<void>;
   /** A bike's status may have changed on the server — reload the list. */
   onBikesChanged: () => void;
   /** Guided-tour mode shows the real screen without opening the camera or accepting a QR. */
@@ -150,29 +151,15 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
   const [qrCode, setQrCode] = useState(''); // secret part of the scanned QR, checked by start_ride
 
   const [looking, setLooking] = useState(false);
-  const [countdown, setCountdown] = useState(45);
   const [unlocking, setUnlocking] = useState(false);
   const [stage, setStage] = useState('');
+  const [pairingPasskey, setPairingPasskey] = useState<string | null>(null);
   const scanLock = useRef(false);
+  const unlockInProgress = useRef(false);
+  const canUseBluetooth = Platform.OS === 'android' && Boolean(NativeModules.BlePlx);
 
   const checks = bike ? accessChecks(user, bike, hasActiveRide) : [];
   const allOk = checks.length > 0 && checks.every((c) => c.ok);
-
-  // Reservation countdown once all access checks pass.
-  useEffect(() => {
-    if (!bike || !allOk) return;
-    setCountdown(45);
-    const t = setInterval(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearInterval(t);
-  }, [bike, allOk]);
-
-  useEffect(() => {
-    if (bike && countdown === 0 && !unlocking) {
-      Alert.alert('Reservation expired', 'Scan the bicycle again to unlock.');
-      resetScan();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [countdown]);
 
   const resetScan = () => {
     setBike(null);
@@ -214,10 +201,10 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
       ]);
       return;
     }
-    setBike(found);
+    return found;
   };
 
-  const handleQrString = (rawText: string) => {
+  const handleQrString = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || scanLock.current || bike || looking) return;
     scanLock.current = true;
@@ -228,8 +215,10 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
       ]);
       return;
     }
-    setQrCode(qr?.code ?? '');
-    selectBikeById(qr?.bikeId ?? null, trimmed);
+    const selectedBike = await selectBikeById(qr?.bikeId ?? null, trimmed);
+    if (!selectedBike || !qr?.code) return;
+    setQrCode(qr.code);
+    setBike(selectedBike);
   };
 
   const onScanned = (result: BarcodeScanningResult) => {
@@ -238,19 +227,25 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
 
   // Server first: start_ride checks the QR code, approval and availability and reserves the bike, then
   // a signed token for that ride is sent to the lock. If the lock does not open, the ride is cancelled.
-  const onUnlock = async () => {
-    if (!bike || !allOk) return;
+  const unlockSelectedBike = async (bike: BicycleItem, qrCode: string, bluetoothOnly = false) => {
+    if (unlockInProgress.current || !accessChecks(user, bike, hasActiveRide).every((check) => check.ok)) return;
+    unlockInProgress.current = true;
     setUnlocking(true);
     let ride: { rideId: string; startedAt: number; limitMinutes: number } | undefined;
     try {
       setStage('Reserving bike...');
       ride = await startRide(bike.id, qrCode);
       setStage('Getting unlock key...');
+      const passkey = await fetchBluetoothPairingPasskey(ride.rideId);
+      if (bluetoothOnly && !passkey) {
+        throw new Error('This bike has no Bluetooth pairing code. Ask staff to configure it.');
+      }
+      setPairingPasskey(passkey);
       const token = await requestUnlockToken(ride.rideId);
       setStage('Opening smart lock...');
-      const res = await unlockBike(bike, token, ride.rideId, user.id);
+      const res = await unlockBike(bike, token, ride.rideId, user.id, bluetoothOnly);
       if (!res.ok) throw new Error(res.reason);
-      onStartRide(bike, ride!);
+      await onStartRide(bike, ride);
       onNavigate('active_ride');
     } catch (e) {
       let note = '';
@@ -262,8 +257,10 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
       }
       Alert.alert('Unlock failed', (e as Error).message + note);
       onBikesChanged();
-      resetScan();
+      if (!bluetoothOnly) resetScan();
     } finally {
+      setPairingPasskey(null);
+      unlockInProgress.current = false;
       setUnlocking(false);
     }
   };
@@ -435,8 +432,9 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
               </Row>
             ))}
             <T variant="tiny">
-              Tap Unlock to connect to the smart lock. Your phone may ask for a pairing code
-              the first time you connect over Bluetooth.
+              {canUseBluetooth
+                ? 'Tap Unlock to reserve the bike and connect over Bluetooth. Your phone may ask for the pairing code.'
+                : 'Tap Unlock to connect to the smart lock.'}
             </T>
           </Card>
 
@@ -450,10 +448,17 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
                   <T variant="h3" style={{ color: colors.success }}>
                     ACCESS GRANTED
                   </T>
-                  <T variant="tiny">Bike reserved for the next {countdown}s</T>
+                  <T variant="tiny">Tap Unlock to reserve this bike.</T>
                 </View>
               </Row>
-              <T style={{ fontSize: 26, fontWeight: '800', color: colors.success }}>{countdown}</T>
+            </Card>
+          )}
+
+          {pairingPasskey && (
+            <Card>
+              <T variant="h3">Bluetooth pairing code</T>
+              <T variant="h2">{pairingPasskey}</T>
+              <T variant="small">Enter this code if your phone asks to pair with the bike.</T>
             </Card>
           )}
 
@@ -462,9 +467,9 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
             icon="key"
             loading={unlocking}
             disabled={!allOk}
-            onPress={onUnlock}
+            onPress={() => unlockSelectedBike(bike, qrCode, canUseBluetooth)}
           />
-          <Button label="Cancel & Scan Another Bike" variant="outline" onPress={resetScan} />
+          <Button label="Cancel & Scan Another Bike" variant="outline" disabled={unlocking} onPress={resetScan} />
         </>
       )}
     </Screen>

@@ -33,7 +33,7 @@ export interface UserProfile {
   email: string;
   avatarUrl: string;
   isVerified: boolean;
-  /** Identity check (school ID + COR + selfie) */
+  /** Identity check (school ID and COR for students) */
   verificationStatus?: VerificationStatus;
   rejectionReason?: string;
   /** null = a new account still needs the guide; undefined = guide migration not installed yet */

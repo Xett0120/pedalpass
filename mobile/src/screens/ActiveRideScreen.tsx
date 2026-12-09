@@ -21,7 +21,9 @@ type Props = {
   startedAt: number | null;
   rideLimitMinutes: number;
   rideId: string | null;
-  onNavigate: (screen: ScreenType) => void;
+  onNavigate?: (screen: ScreenType) => void;
+  offline?: boolean;
+  onLockBusyChange?: (busy: boolean) => void;
   returnPending: boolean;
   onEndRide: (inspection: InspectionResult) => Promise<void>;
 };
@@ -30,51 +32,40 @@ const pad = (n: number) => n.toString().padStart(2, '0');
 const formatTimer = (s: number) => `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 
 const LIGHTS: { state: LockLightState; label: string; detail: string; color: string }[] = [
-  { state: 'go', label: 'GO', detail: 'Ride', color: colors.success },
-  { state: 'stop', label: 'STOP', detail: 'Temporary park', color: colors.gold },
-  { state: 'locked', label: 'LOCKED', detail: 'Lock closed', color: colors.error },
+  { state: 'locked', label: 'LOCKED', detail: 'Lock closed', color: '#FF453A' },
+  { state: 'stop', label: 'STOP', detail: 'Temporarily parked', color: '#FFD60A' },
+  { state: 'go', label: 'GO', detail: 'Ready to ride', color: '#32D74B' },
 ];
 
 function LockLightIndicator({ state, children }: { state: LockLightState; children?: React.ReactNode }) {
+  const currentLight = LIGHTS.find((light) => light.state === state)!;
+
   return (
     <Card style={styles.lightCard}>
-      <Row style={styles.lightHeader}>
-        <View>
-          <T variant="h3">Smart lock light</T>
-          <T variant="tiny">Match the app status with the light on the bicycle.</T>
-        </View>
+      <T variant="h3">Smart lock light</T>
+      <View style={styles.lightHousing} aria-hidden>
+        {LIGHTS.map((light) => (
+          <View key={light.state} style={styles.lightRim}>
+            <View style={[styles.lightLens, { backgroundColor: light.color, opacity: light.state === state ? 1 : 0.25 }]}>
+              <View style={styles.lightHighlight} />
+            </View>
+          </View>
+        ))}
+      </View>
+      <Row gap={8} style={styles.lightStatus}>
         <Badge
-          label={state === 'go' ? 'GO' : state === 'stop' ? 'STOP' : 'LOCKED'}
+          label={currentLight.label}
           bg={state === 'go' ? colors.successContainer : state === 'stop' ? colors.tertiaryContainer : colors.errorContainer}
           fg={state === 'go' ? colors.success : state === 'stop' ? colors.tertiary : colors.error}
         />
+        <T variant="small">{currentLight.detail}</T>
       </Row>
-      <View style={styles.lightRow} accessibilityRole="text" accessibilityLabel={`Smart lock status: ${state}`}>
-        {LIGHTS.map((light) => {
-          const active = state === light.state;
-          return (
-            <View key={light.state} style={[styles.lightItem, active && { borderColor: light.color, backgroundColor: `${light.color}12` }]}>
-              <View
-                style={[
-                  styles.lightDot,
-                  { backgroundColor: light.color, opacity: active ? 1 : 0.2 },
-                  active && styles.activeLightDot,
-                ]}
-              />
-              <T variant="label" style={{ color: active ? light.color : colors.onSurfaceVariant }}>
-                {light.label}
-              </T>
-              <T variant="tiny" style={styles.lightDetail}>{light.detail}</T>
-            </View>
-          );
-        })}
-      </View>
       {children ? <View style={styles.lockActions}>{children}</View> : null}
     </Card>
   );
 }
 
-export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, returnPending, onNavigate, onEndRide }: Props) {
+export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, returnPending, onNavigate, onEndRide, offline = false, onLockBusyChange }: Props) {
   const [now, setNow] = useState(Date.now());
   const [docking, setDocking] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -83,14 +74,15 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
   const [lockConfirmed, setLockConfirmed] = useState(false);
   const [lockTransport, setLockTransport] = useState<LockTransport | null>(null);
   const [returnedRideId, setReturnedRideId] = useState<string | null>(null);
+  const [statusAttempt, setStatusAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setTempLocked(false);
     setLockConfirmed(false);
     setLockTransport(null);
-    if (bike) {
-      getLockStatus(bike).then((status) => {
+    if (bike && !returnPending) {
+      getLockStatus(bike, offline).then((status) => {
         if (cancelled || !status) return;
         setLockTransport(status.transport);
         setTempLocked(status.light === 'stop');
@@ -100,25 +92,27 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
     return () => {
       cancelled = true;
     };
-  }, [bike?.id]);
+  }, [bike?.id, offline, returnPending, statusAttempt]);
 
   const toggleTempLock = async () => {
     if (!bike) return;
+    onLockBusyChange?.(true);
     setParkBusy(true);
     try {
       if (!tempLocked) {
-        setLockTransport(await tempLockBike(bike, rideId));
-        if (rideId) void recordRideLockTap(rideId, 'park');
+        setLockTransport(await tempLockBike(bike, rideId, offline));
+        if (rideId && !offline) void recordRideLockTap(rideId, 'park');
         setTempLocked(true);
         setLockConfirmed(false);
       } else {
-        setLockTransport(await resumeRideBike(bike, rideId));
+        setLockTransport(await resumeRideBike(bike, rideId, offline));
         setTempLocked(false);
         setLockConfirmed(false);
       }
     } catch (error) {
       Alert.alert(tempLocked ? 'Could not resume ride' : 'Could not park bike', (error as Error).message);
     } finally {
+      onLockBusyChange?.(false);
       setParkBusy(false);
     }
   };
@@ -130,7 +124,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
 
   if (!bike || !startedAt) {
     return (
-      <Screen header={<Header title="My Ride" subtitle="No active session" onBack={() => onNavigate('ride_history')} />}>
+      <Screen header={<Header title="My Ride" subtitle="No active session" onBack={onNavigate ? () => onNavigate('ride_history') : undefined} />}>
         <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 30 }}>
           <View style={styles.emptyIcon}>
             <Icon name="pedal_bike" size={36} color={colors.primary} />
@@ -139,7 +133,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
           <T variant="small" style={{ textAlign: 'center', color: colors.onSurfaceVariant }}>
             Scan the QR code on any available campus bicycle to start riding.
           </T>
-          <Button label="Scan Bicycle QR" icon="qr_code_scanner" onPress={() => onNavigate('scan')} />
+          {onNavigate && <Button label="Scan Bicycle QR" icon="qr_code_scanner" onPress={() => onNavigate('scan')} />}
         </Card>
       </Screen>
     );
@@ -154,7 +148,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
     let confirmed = returnedRideId !== null && returnedRideId === rideId;
     try {
       if (!confirmed) {
-        setLockTransport(await confirmLocked(bike, rideId));
+        setLockTransport(await confirmLocked(bike, rideId, offline));
         confirmed = true;
         setReturnedRideId(rideId);
       }
@@ -165,6 +159,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
       setInspecting(false);
       Alert.alert(confirmed ? 'Bike locked, return needs retry' : 'Could not confirm return', (error as Error).message);
     } finally {
+      onLockBusyChange?.(false);
       setDocking(false);
     }
   };
@@ -175,7 +170,7 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
         <Header
           title="Active Ride"
           subtitle={`${bike.id} • In transit`}
-          onBack={() => onNavigate('ride_history')}
+          onBack={onNavigate ? () => onNavigate('ride_history') : undefined}
         />
       }
     >
@@ -195,8 +190,17 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
         </Row>
       </Card>
 
-      <LockLightIndicator state={lightState}>
-        {lockTransport && <T variant="tiny">Last lock connection · {lockTransport}</T>}
+      {offline && (
+        <Card>
+          <T variant="small">{returnPending
+            ? 'The bike is locked. Your return will sync when internet access is available.'
+            : 'Ride restored from this phone. Connect to the lock over Bluetooth to continue.'}</T>
+        </Card>
+      )}
+      {offline && !lockTransport && !returnPending && (
+        <Button label="Reconnect to smart lock" onPress={() => setStatusAttempt((attempt) => attempt + 1)} />
+      )}
+      {(!offline || lockTransport || returnPending) && <LockLightIndicator state={lightState}>
         <Button
           label={
             parkBusy
@@ -218,9 +222,12 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
           icon="lock"
           loading={docking}
           disabled={parkBusy || returnPending}
-          onPress={() => setInspecting(true)}
+          onPress={() => {
+            onLockBusyChange?.(true);
+            setInspecting(true);
+          }}
         />
-      </LockLightIndicator>
+      </LockLightIndicator>}
 
       {/* Information only: intentionally styled as a reminder, not a tappable card. */}
       <View style={styles.returnReminder} accessibilityRole="text">
@@ -242,7 +249,10 @@ export function ActiveRideScreen({ bike, startedAt, rideLimitMinutes, rideId, re
         visible={inspecting}
         bikeId={bike.id}
         busy={docking}
-        onClose={() => setInspecting(false)}
+        onClose={() => {
+          setInspecting(false);
+          onLockBusyChange?.(false);
+        }}
         onDone={endRide}
       />
 
@@ -261,22 +271,27 @@ const styles = StyleSheet.create({
   },
   timerCard: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill, gap: 8, borderRadius: radius.xl },
   lightCard: { gap: 12 },
-  lightHeader: { justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
-  lightRow: { flexDirection: 'row', gap: 8 },
-  lightItem: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-    borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
-    borderRadius: radius.md,
+  lightHousing: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    padding: 10,
+    borderWidth: 2,
+    borderColor: '#4A4842',
+    borderRadius: 22,
+    backgroundColor: '#252525',
   },
-  lightDot: { width: 22, height: 22, borderRadius: 11 },
-  activeLightDot: { borderWidth: 4, borderColor: 'rgba(255,255,255,0.75)' },
-  lightDetail: { textAlign: 'center', fontSize: 9 },
+  lightRim: { padding: 4, borderRadius: 22, backgroundColor: '#141414' },
+  lightLens: { width: 36, height: 36, borderRadius: 18 },
+  lightHighlight: {
+    width: 20,
+    height: 15,
+    marginTop: 3,
+    marginLeft: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.36)',
+  },
+  lightStatus: { justifyContent: 'center', flexWrap: 'wrap' },
   lockActions: { gap: 9, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.outlineVariant },
   returnReminder: {
     flexDirection: 'row',

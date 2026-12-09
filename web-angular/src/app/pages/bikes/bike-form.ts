@@ -35,6 +35,7 @@ export class BikeForm implements OnInit {
     id: ['', [Validators.required, Validators.pattern(BIKE_CODE)]],
     node_id: ['', Validators.required],
     model: ['DYCI Campus Cruiser', Validators.required],
+    bluetooth_passkey: ['', [Validators.required, Validators.pattern(/^[0-9]{6}$/)]],
   });
 
   ngOnInit() {
@@ -43,6 +44,7 @@ export class BikeForm implements OnInit {
       // Editing: the code is the bike's identity (it is on the printed QR), so it can't change
       this.form.patchValue(b);
       this.form.controls.id.disable();
+      this.form.controls.bluetooth_passkey.disable();
     } else {
       const n = this.suggestedCode().slice(3);
       this.form.patchValue({ id: this.suggestedCode(), node_id: `PP-LOCK-${n}` });
@@ -65,6 +67,7 @@ export class BikeForm implements OnInit {
       id: v.id.trim().toUpperCase(),
       node_id: v.node_id.trim().toUpperCase(),
       model: v.model.trim(),
+      bluetooth_passkey: v.bluetooth_passkey,
     });
   }
 }

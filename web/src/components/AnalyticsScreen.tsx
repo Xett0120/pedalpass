@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchBikes, shownStatus } from '../lib/data';
-import { downloadCsv, isoDate } from '../lib/csv';
+import { isoDate } from '../lib/csv';
 import { hourLabel, RideRec, ridesByHour } from '../lib/insights';
 import { BarList, change, ColumnChart, TrendChart } from './charts';
 
@@ -122,25 +122,13 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
     };
   }, [data, group, days]);
 
-  const exportCsv = () =>
-    view &&
-    downloadCsv(
-      `pedalpass-usage-${group}-${isoDate(new Date())}.csv`,
-      view.trend.map((b) => ({
-        [group === 'day' ? 'Day' : group === 'week' ? 'Week of' : 'Month']: isoDate(new Date(b.t)),
-        Rides: b.rides,
-        'Ride minutes': b.minutes,
-        'Rides in the period before': b.prev,
-      })),
-    );
-
   const pill = (on: boolean) => `px-3 py-1.5 rounded-lg text-xs font-bold ${on ? 'bg-surface-container-lowest text-primary-light shadow-sm' : 'text-on-surface-variant'}`;
   const groupWord = group === 'day' ? 'day' : group === 'week' ? 'week' : 'month';
 
   return (
-    <div className="w-full min-w-0 px-4 lg:px-8 py-6 space-y-5">
+    <div className="analytics-report w-full min-w-0 px-4 lg:px-8 py-6 space-y-5">
       {/* Filters — one row above every chart */}
-      <section className="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+      <section className="analytics-controls bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-3 flex flex-wrap items-center gap-2">
         <div className="flex rounded-xl bg-surface-container p-1">
           {([7, 30, 90] as const).map((d) => (
             <button key={d} onClick={() => setDays(d)} className={pill(days === d)}>
@@ -161,8 +149,8 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
           ))}
         </div>
         <span className="flex-1" />
-        <button onClick={exportCsv} disabled={!view} className="px-3 py-2 rounded-xl border border-outline-variant text-xs font-bold hover:bg-surface-container flex items-center gap-1 disabled:opacity-50">
-          Export CSV
+        <button onClick={() => window.print()} disabled={!view} className="px-3 py-2 rounded-xl border border-outline-variant text-xs font-bold hover:bg-surface-container flex items-center gap-1 disabled:opacity-50">
+          Export PDF
         </button>
       </section>
 
@@ -170,6 +158,10 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
         <p className="text-sm text-on-surface-variant">{error ? `Could not load: ${error}` : 'Loading…'}</p>
       ) : (
         <>
+          <header className="analytics-print-only">
+            <h1>PedalPass analytics</h1>
+            <p>{isoDate(new Date(data.since))} to {isoDate(new Date())} ? {groupWord === 'day' ? 'Daily' : groupWord === 'week' ? 'Weekly' : 'Monthly'} view</p>
+          </header>
           <section aria-label="Analytics overview" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
               { label: 'Rides started', value: data.rides.length, note: `Last ${days} days` },
@@ -228,6 +220,29 @@ export function AnalyticsScreen({ onOpenBike }: { onOpenBike: (bikeId: string) =
           </div>
           </ReportSection>
 
+          <section className="analytics-print-only">
+            <h2>Ride totals by {groupWord}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{group === 'day' ? 'Date' : group === 'week' ? 'Week of' : 'Month starting'}</th>
+                  <th scope="col">Rides</th>
+                  <th scope="col">Ride minutes</th>
+                  <th scope="col">Rides in previous period</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.trend.map((bucket) => (
+                  <tr key={bucket.t}>
+                    <td>{isoDate(new Date(bucket.t))}</td>
+                    <td>{bucket.rides}</td>
+                    <td>{bucket.minutes}</td>
+                    <td>{bucket.prev}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
         </>
       )}
     </div>

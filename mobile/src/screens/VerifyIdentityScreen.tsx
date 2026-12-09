@@ -4,9 +4,10 @@ import { UserProfile } from '../types';
 import { colors } from '../theme';
 import { Icon } from '../components/Icon';
 import { Button, Card, Header, Screen, T } from '../components/ui';
-import { loadProfile, submitIdentity, VerificationDoc } from '../services/authService';
-import { FaceCheckCard, Photo, PhotoCard, useFaceCheck } from '../components/IdentityPhotos';
-import { CorStatus } from '../components/CorStatus';
+import { prepareIdentityPhoto, submitIdentity, VerificationDoc } from '../services/authService';
+import { Photo, PhotoCard } from '../components/IdentityPhotos';
+import { CorStatus, useCorCheck } from '../components/CorStatus';
+import { SchoolIdStatus, useSchoolIdCheck } from '../components/SchoolIdStatus';
 
 type Props = {
   profile: UserProfile;
@@ -15,21 +16,20 @@ type Props = {
 };
 
 const DOCS: { id: VerificationDoc; title: string; hint: string; icon: string }[] = [
-  { id: 'id', title: 'School ID', hint: 'Front of your DYCI ID, all text readable', icon: 'badge' },
-  { id: 'cor', title: 'Certificate of Registration (COR)', hint: 'Choose a clear current-semester COR. The photo is sent to OCR.space to check enrollment and student number.', icon: 'description' },
-  { id: 'selfie', title: 'Selfie', hint: 'Your face, well lit, no mask or sunglasses', icon: 'face' },
+  { id: 'id', title: 'School ID', hint: 'Take a clear photo of the front of your DYCI ID. The photo is sent to OCR.space to read the student number.', icon: 'badge' },
+  { id: 'cor', title: 'Certificate of Registration (COR)', hint: 'Show the COR title and ENROLLED stamp. OCR.space scans the photo for the stamp.', icon: 'description' },
 ];
 
 export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Props) {
   const [photos, setPhotos] = useState<Partial<Record<VerificationDoc, Photo>>>({});
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const face = useFaceCheck(photos.id, photos.selfie);
 
   const status = profile.verificationStatus;
-  // Faculty/staff only submit their ID; students submit ID, COR and selfie
+  // Faculty/staff only submit their ID; students submit ID and COR
   const isStudent = profile.memberType !== 'faculty';
+  const corCheck = useCorCheck(isStudent ? photos.cor?.uri : undefined, profile.studentId);
+  const idCheck = useSchoolIdCheck(isStudent ? photos.id : undefined, profile.studentId);
   const docs = isStudent ? DOCS : [{ ...DOCS[0], title: 'Faculty / Staff ID', hint: 'Front of your DYCI faculty or staff ID' }];
 
   const submit = async () => {
@@ -38,8 +38,12 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
       Alert.alert('Photos missing', `Add: ${missing.map((d) => d.title).join(', ')}`);
       return;
     }
-    if (isStudent && !face.green) {
-      Alert.alert('Face match too low', 'Your selfie must strongly match your ID photo (green). Retake the photos and try again.');
+    if (isStudent && !idCheck.canSubmit) {
+      Alert.alert('Check your school ID', idCheck.issue ?? undefined);
+      return;
+    }
+    if (isStudent && !corCheck.passed) {
+      Alert.alert('Check your COR', corCheck.issue ?? undefined);
       return;
     }
     if (!consent) {
@@ -52,46 +56,16 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
         await submitIdentity(
           profile.id,
           isStudent
-            ? { id: photos.id!.base64, cor: photos.cor!.base64, selfie: photos.selfie!.base64 }
-            : { id: photos.id!.base64 },
+            ? { id: await prepareIdentityPhoto(photos.id!.uri), cor: await prepareIdentityPhoto(photos.cor!.uri) }
+            : { id: await prepareIdentityPhoto(photos.id!.uri) },
         ),
       );
     } catch (e) {
-      Alert.alert('Upload failed', (e as Error).message);
+      Alert.alert('Identity check failed', (e as Error).message);
     } finally {
       setSubmitting(false);
     }
   };
-
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      onProfileChange(await loadProfile(profile.id));
-    } catch (e) {
-      Alert.alert('Could not refresh', (e as Error).message);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  if (status === 'pending_review') {
-    return (
-      <Screen bottomPad={40} header={<Header title="Identity Check" subtitle="Account & Identity" />}>
-        <Card style={{ alignItems: 'center', gap: 8, backgroundColor: colors.secondaryContainer }}>
-          <Icon name="hourglass_top" size={40} color={colors.primary} />
-          <T variant="h3" style={{ textAlign: 'center' }}>
-            Waiting for approval
-          </T>
-          <T variant="small" style={{ textAlign: 'center' }}>
-            Campus staff are checking your school ID, COR and selfie. This usually takes less than a day. You can
-            unlock bikes once you're approved.
-          </T>
-        </Card>
-        <Button label="Check status" icon="refresh" loading={refreshing} onPress={refresh} />
-        <Button label="Log out" icon="logout" variant="ghost" onPress={onLogout} />
-      </Screen>
-    );
-  }
 
   return (
     <Screen bottomPad={40} header={<Header title="Identity Check" subtitle="Account & Identity" />}>
@@ -99,7 +73,7 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
         <Card style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.errorContainer }}>
           <Icon name="error" size={22} color={colors.error} />
           <View style={{ flex: 1, gap: 2 }}>
-            <T variant="h3">Not approved</T>
+            <T variant="h3">Update your requirements</T>
             <T variant="small">{profile.rejectionReason ?? 'Please upload clearer photos.'}</T>
             <T variant="tiny">Fix the problem above and submit again.</T>
           </View>
@@ -111,14 +85,13 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
             <T variant="h3">Verify you're a DYCI student or faculty</T>
             <T variant="tiny">
               {isStudent
-                ? 'Add 3 photos. A PedalPass admin compares your selfie with your school ID, then approves your bike pass.'
-                : 'Add a photo of your faculty / staff ID. A PedalPass admin checks it, then approves your bike pass.'}
+                ? 'Add your school ID and COR to complete the automatic identity check.'
+                : 'Add your faculty or staff ID to complete the automatic identity check.'}
             </T>
           </View>
         </Card>
       )}
 
-      {face.element}
       {docs.map((d) => (
         <PhotoCard
           key={d.id}
@@ -126,12 +99,16 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
           hint={d.hint}
           icon={d.icon}
           photo={photos[d.id]}
-          selfie={d.id === 'selfie'}
+          verified={isStudent ? {
+            id: !idCheck.issue, cor: corCheck.passed,
+          }[d.id] : undefined}
+          cameraOnly={isStudent && d.id !== 'cor'}
+          uploadLabel={d.id === 'cor' ? 'Upload photo' : undefined}
           onChange={(p) => setPhotos((prev) => ({ ...prev, [d.id]: p }))}
         />
       ))}
-      {isStudent && photos.cor && <CorStatus key={photos.cor.uri} uri={photos.cor.uri} studentId={profile.studentId} />}
-      {isStudent && <FaceCheckCard check={face.check} onRetry={face.retry} />}
+      {isStudent && photos.id && <SchoolIdStatus check={idCheck} />}
+      {isStudent && photos.cor && <CorStatus check={corCheck} />}
 
       <Pressable onPress={() => setConsent(!consent)}>
         <Card style={{ flexDirection: 'row', gap: 10 }}>
@@ -141,19 +118,17 @@ export function VerifyIdentityScreen({ profile, onProfileChange, onLogout }: Pro
             color={consent ? colors.primary : colors.outline}
           />
           <T variant="tiny" style={{ flex: 1 }}>
-            I agree that PedalPass may collect my school ID, COR and selfie only to verify my identity, under the Data
-            Privacy Act of 2012 (RA 10173). Campus staff compare my selfie with my ID photo with the help of an
-            automatic face-matching check that runs on PedalPass's own system. Only authorized campus staff can view
-            the photos. My selfie and COR are deleted after review; my ID photo is kept while I have a PedalPass
-            account so admins can identify who rode a bike.
+            {isStudent
+              ? 'I agree that PedalPass may use my school ID and COR to verify my identity. OCR.space reads my school ID and COR. PedalPass keeps my verified school ID in private storage while I have an account.'
+              : 'I agree that PedalPass may use my faculty or staff ID to verify my identity. OCR.space reads my ID, and PedalPass keeps my verified ID in private storage while I have an account.'}
           </T>
         </Card>
       </Pressable>
 
-      <Button label="Submit for Approval" iconRight="send" loading={submitting} onPress={submit} />
+      <Button label="Verify my identity" iconRight="send" loading={submitting} onPress={submit} />
       {submitting && (
         <T variant="tiny" style={{ textAlign: 'center' }}>
-          Uploading your photos…
+          Checking your requirements…
         </T>
       )}
       <Button label="Log out" icon="logout" variant="ghost" onPress={onLogout} />

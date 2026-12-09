@@ -34,6 +34,15 @@
       <input id="model" class="input" formControlName="model" [class.invalid]="bad('model')" />
     </div>
 
+    @if (!bike()) {
+      <div class="field">
+        <label for="pairing-code">Bluetooth pairing code (required)</label>
+        <input id="pairing-code" class="input" type="password" inputmode="numeric" autocomplete="off" required
+          formControlName="bluetooth_passkey" [class.invalid]="bad('bluetooth_passkey')" aria-describedby="pairing-help" />
+        <span id="pairing-help" [class.error-text]="bad('bluetooth_passkey')">Enter the six digits shown in the lock’s Serial Monitor.</span>
+      </div>
+    }
+
     <p class="small muted">
       Station: {{ station }}.
       {{ bike() ? 'The status is set by the system and is not edited here.' : 'The system sets the bike’s status and generates its QR code.' }}

@@ -66,10 +66,12 @@ async function loadHistory(bikeId: string) {
 export function BikeHistoryScreen({
   initialBikeId,
   onOpenLog,
+  onOpenReports,
   onBack,
 }: {
   initialBikeId?: string;
   onOpenLog: (bikeId: string) => void;
+  onOpenReports: (bikeId: string) => void;
   onBack: () => void;
 }) {
   const { data: bikes, error: bikesError, reload: reloadBikes } = useQuery(fetchBikes);
@@ -134,7 +136,7 @@ export function BikeHistoryScreen({
           <span className="material-symbols-outlined text-[18px]">arrow_back</span>
           All bikes
         </button>
-        <select value={bikeId} onChange={(e) => setBikeId(e.target.value)} className="px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm font-bold">
+        <select aria-label="Bike record" value={bikeId} onChange={(e) => setBikeId(e.target.value)} className="px-3 py-2 rounded-xl border border-outline-variant bg-surface text-sm font-bold">
           {bikes.map((b) => (
             <option key={b.id} value={b.id}>
               {b.id} — {BIKE_STATUS_LABEL[shownStatus(b)]}
@@ -150,10 +152,8 @@ export function BikeHistoryScreen({
           </>
         )}
         <div className="ml-auto flex flex-wrap gap-2 items-center">
-          {onHold && history && openReports > 0 && (
-            <span className="text-[11px] text-on-surface-variant">
-              {openReports} open report{openReports > 1 ? 's' : ''} — use Mark as fixed in List of Reports
-            </span>
+          {history && (
+            <button onClick={() => onOpenReports(bikeId)} className="px-3 py-2 rounded-xl border border-outline-variant text-xs font-bold hover:bg-surface-container">{openReports} open {openReports === 1 ? 'report' : 'reports'}</button>
           )}
           {onHold && history && openReports === 0 && (
             <button onClick={makeAvailable} className="px-3 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold flex items-center gap-1">
@@ -273,7 +273,7 @@ type RiderProfile = {
 
 const VERIFICATION_LABEL: Record<string, { text: string; tone: string }> = {
   approved: { text: 'Approved', tone: 'bg-success-container text-success' },
-  pending_review: { text: 'Waiting for approval', tone: 'bg-tertiary-container text-tertiary' },
+  pending_review: { text: 'Verification incomplete', tone: 'bg-tertiary-container text-tertiary' },
   rejected: { text: 'Rejected', tone: 'bg-error-container text-error' },
   needs_documents: { text: 'Documents not sent', tone: 'bg-surface-container-high text-on-surface-variant' },
 };

@@ -112,6 +112,7 @@ type BikeRow = {
   status: BicycleItem['status'];
   image_url: string | null;
   node_id: string;
+  updated_at: string | null;
 };
 
 export async function fetchBikes(): Promise<BicycleItem[]> {
@@ -128,6 +129,7 @@ export async function fetchBikes(): Promise<BicycleItem[]> {
     status: b.status,
     imageUrl: b.image_url ?? '',
     nodeId: b.node_id,
+    updatedAt: b.updated_at ?? undefined,
   }));
 }
 

@@ -2,7 +2,7 @@
  * On-phone face match (selfie vs school ID photo).
  *
  * Expo Go can't run face AI natively, so this runs Human (@vladmandic/human — the same free,
- * open-source library as the web portal's Identity Approvals page) inside a hidden WebView.
+ * open-source library) inside a hidden WebView.
  * The photos stay on the phone; only the AI models (~9 MB, cached) are downloaded from jsDelivr.
  *
  * This is a pre-check so students fix bad photos before submitting — staff still review

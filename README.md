@@ -144,9 +144,22 @@ Build for hosting: `npm run build` → upload the `web/dist` folder (Firebase Ho
      to `Bike01_Lock` stops Bluetooth discovery and blocks Bluetooth connections. A Bluetooth
      connection shuts down the lock's Wi-Fi hotspot. Disconnect from the current connection to
      free the lock for the other method.
-   - The app tries the Wi-Fi route first, then looks for the bike over Bluetooth. On first
-     Bluetooth use, enter the bike's six-digit passkey shown in the ESP32 serial monitor
-     at 115200 baud. Expo Go and the web build use the Wi-Fi route.
+   - Staff enter the six-digit `BLE pairing passkey` printed in the lock's ESP32 Serial
+     Monitor at 115200 baud when adding a bike, then print and attach its rider QR code.
+     Apply Supabase migrations 029–031 for this workflow. If an existing lock generates a
+     new code, update `private.lock_keys.bluetooth_passkey` in the Supabase SQL Editor.
+   - Riders scan the bike QR, review the checks, and tap **Unlock** to start the reservation.
+     The native Android app displays the pairing code and connects over Bluetooth. Enter the
+     digits if Android prompts for pairing. Expo Go and the web build use Wi-Fi.
+   - For bench service, connect to the target lock’s Wi-Fi and open **Bikes → Servo calibration**
+     or `http://192.168.4.1/servo`. Sign in as `admin` with the bench password shown in the
+     ESP32 Serial Monitor at boot. Save a draft in the browser, then upload it to enter
+     maintenance mode. Raise the pin and verify clearance before moving the shackle. Test
+     the open position, then close the shackle and engage the pin before selecting **Apply to lock**.
+     The lock stores the applied settings in flash. With no switches, staff confirm each position visually.
+   - For an unloaded development lock, the PlatformIO `esp32dev-bench` environment uses the
+     lock’s Wi-Fi password as the only access check for servo calibration. Use `esp32dev` for
+     bikes in service. It stores a separate administrator password on the lock across restarts.
    - Starting a ride requires internet access for account and bike authorization. Parking,
      resuming and returning an already-authorized ride use the nearby ESP32. Once the
      lock confirms the return, the app saves the return and feedback on the phone.

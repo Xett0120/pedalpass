@@ -19,8 +19,7 @@ export class Shell {
   protected readonly nav = [
     { path: '/dashboard', label: 'Dashboard', icon: 'space_dashboard' },
     { path: '/bikes', label: 'Bikes', icon: 'pedal_bike' },
-    { path: '/reports', label: 'Reports', icon: 'list_alt' },
-    { path: '/approvals', label: 'Approvals', icon: 'how_to_reg' },
+    { path: '/student-records', label: 'User Management', icon: 'manage_accounts' },
     { path: '/activity', label: 'Activity Log', icon: 'receipt_long' },
   ];
 

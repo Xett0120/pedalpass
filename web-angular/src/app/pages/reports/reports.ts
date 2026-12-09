@@ -29,6 +29,13 @@ export class ReportsPage implements OnInit {
   protected readonly steps: ReportStatus[] = ['Reported / Queued', 'Under Inspection', 'Scheduled for Overhaul'];
 
   protected readonly fixing = signal<Report | null>(null);
+  protected readonly saveError = signal('');
+
+  protected review(report: Report) {
+    this.saveError.set('');
+    this.fixing.set(report);
+  }
+
   protected readonly busy = signal('');
 
   protected readonly shown = computed(() => {
@@ -82,6 +89,7 @@ export class ReportsPage implements OnInit {
   /** MarkFixedDialog's `fixed` output. */
   protected markFixed(report: Report, v: { fixedBy: string; notes: string }) {
     this.busy.set(report.id);
+    this.saveError.set('');
     this.reportsApi.markFixed(report.id, v.fixedBy, v.notes).subscribe({
       next: (saved) => {
         this.replace(saved);
@@ -91,7 +99,7 @@ export class ReportsPage implements OnInit {
       },
       error: (e) => {
         this.busy.set('');
-        this.toast.error(`Could not save: ${errorMessage(e)}`);
+        this.saveError.set(errorMessage(e));
       },
     });
   }

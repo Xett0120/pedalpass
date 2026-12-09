@@ -27,6 +27,7 @@ import { isSupabaseConfigured } from './src/lib/supabase';
 import { completeAppGuide, IdentityDocs, restoreSession, signOut, submitIdentity } from './src/services/authService';
 import * as rideService from './src/services/rideService';
 import { clearLockSession } from './src/services/lockService';
+import { clearActiveRide, readActiveRide, saveActiveRide, SavedActiveRide } from './src/services/activeRideRecovery';
 import { clearPendingReturn, PendingReturn, readPendingReturn, savePendingReturn } from './src/services/returnQueue';
 import { colors } from './src/theme';
 import { BottomNavBar } from './src/components/BottomNavBar';
@@ -88,13 +89,15 @@ export default function App() {
   const [activeBike, setActiveBike] = useState<BicycleItem | null>(null);
   const [activeRideId, setActiveRideId] = useState<string | null>(null);
   const [pendingReturn, setPendingReturn] = useState<PendingReturn | null>(null);
+  const [checkingLocalRide, setCheckingLocalRide] = useState(true);
+  const [offlineRide, setOfflineRide] = useState<SavedActiveRide | null>(null);
   const [rideStartedAt, setRideStartedAt] = useState<number | null>(null);
   const [rideLimitMinutes, setRideLimitMinutes] = useState(45);
   const [rides, setRides] = useState<RideRecord[]>([]);
   const [rideDataLoading, setRideDataLoading] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null); // the signed-in user
   const [pendingEmail, setPendingEmail] = useState(''); // waiting for its 6-digit code
-  const [pendingDocs, setPendingDocs] = useState<IdentityDocs | null>(null); // sign-up photos, uploaded after the code
+  const [pendingDocs, setPendingDocs] = useState<IdentityDocs | null>(null); // sign-up photos, verified again after the code
   const [showGuide, setShowGuide] = useState(false);
   const [suspensionEnd, setSuspensionEnd] = useState<SuspensionNotice | null>(null);
   const borrowingSuspended = !!suspensionEnd?.ends_at;
@@ -102,6 +105,7 @@ export default function App() {
   const [scanCheck, setScanCheck] = useState<'checking' | 'allowed' | 'unavailable'>('checking');
   const lastSuspensionNotice = useRef<string | null>(null);
   const restoreOnLaunch = useRef(true);
+  const offlineLockBusy = useRef(false);
   const finishIntro = useCallback(() => setShowIntro(false), []);
 
   const loggedIn = !['login', 'register', 'verify_email', 'verify_identity'].includes(screen);
@@ -146,20 +150,43 @@ export default function App() {
     setScreen(next);
   };
 
-  // Stay signed in between app launches
+  // Restore local lock controls before contacting Supabase.
   useEffect(() => {
-    if (!isSupabaseConfigured || !restoreOnLaunch.current || screen !== 'login') return;
+    let cancelled = false;
+    const recover = async () => {
+      try {
+        const ride = await readActiveRide();
+        if (!ride || cancelled) return;
+        const pending = await readPendingReturn(ride.userId).catch(() => null);
+        if (cancelled) return;
+        setOfflineRide(ride);
+        setShowIntro(false);
+        if (pending?.rideId === ride.rideId) setPendingReturn(pending);
+      } finally {
+        if (!cancelled) setCheckingLocalRide(false);
+      }
+    };
+    void recover().catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  // Restore the online account when Supabase is reachable.
+  useEffect(() => {
+    if (checkingLocalRide || !isSupabaseConfigured || !restoreOnLaunch.current || screen !== 'login') return;
     let cancelled = false;
     let checking = false;
     const restore = async () => {
-      if (cancelled || checking || !restoreOnLaunch.current) return;
+      if (cancelled || checking || !restoreOnLaunch.current || offlineLockBusy.current) return;
       if (AppState.currentState && AppState.currentState !== 'active') return;
       checking = true;
       try {
         const restored = await restoreSession();
-        if (!cancelled && restoreOnLaunch.current) {
-          restoreOnLaunch.current = false;
-          if (restored) signedIn(restored);
+        const active = restored && offlineRide?.userId === restored.id
+          ? await rideService.fetchActiveRide(restored.id)
+          : undefined;
+        if (!cancelled && restoreOnLaunch.current && !offlineLockBusy.current) {
+          if (restored) signedIn(restored, offlineRide, active);
+          else if (!offlineRide) restoreOnLaunch.current = false;
         }
       } catch {
         // A saved session can be restored after the phone reconnects.
@@ -177,13 +204,26 @@ export default function App() {
       clearInterval(timer);
       appState.remove();
     };
-  }, [screen]);
+  }, [checkingLocalRide, offlineRide, pendingReturn?.rideId, screen]);
 
-  // Riders must pass the identity check (school ID + COR + selfie) before using the app
-  const signedIn = (p: UserProfile) => {
+  // Riders must pass the identity check (school ID and COR for students) before using the app
+  const signedIn = (p: UserProfile, recovered: SavedActiveRide | null = null, activeOnServer?: rideService.ActiveRide | null) => {
     restoreOnLaunch.current = false;
     setProfile(p);
     const approved = !p.verificationStatus || p.verificationStatus === 'approved';
+    const ride = recovered?.userId === p.id ? recovered : null;
+    setOfflineRide(null);
+    if (ride) {
+      setActiveBike(ride.bike);
+      setActiveRideId(ride.rideId);
+      setRideStartedAt(ride.startedAt);
+      setRideLimitMinutes(ride.limitMinutes);
+      setScreen(!activeOnServer || pendingReturn?.rideId === ride.rideId ? 'ride_history' : 'active_ride');
+      setShowGuide(false);
+      void loadRideData(p.id, ride, activeOnServer);
+      return;
+    }
+    setPendingReturn(null);
     setScreen(approved ? 'home' : 'verify_identity');
     if (approved) {
       loadRideData(p.id);
@@ -196,16 +236,18 @@ export default function App() {
   };
 
   // Bikes, ride history, and a ride still in progress (e.g. after the app was closed mid-ride)
-  const loadRideData = async (userId: string) => {
+  const loadRideData = async (userId: string, recovered?: SavedActiveRide, activeOnServer?: rideService.ActiveRide | null) => {
     setRideDataLoading(true);
     try {
-      const [freshBikes, active, history] = await Promise.all([
+      const [bikeResult, activeResult, historyResult] = await Promise.allSettled([
         rideService.fetchBikes(),
-        rideService.fetchActiveRide(userId),
+        activeOnServer === undefined ? rideService.fetchActiveRide(userId) : Promise.resolve(activeOnServer),
         rideService.fetchRideHistory(userId),
       ]);
-      setBikes(freshBikes);
-      setRides(history);
+      if (bikeResult.status === 'fulfilled') setBikes(bikeResult.value);
+      if (historyResult.status === 'fulfilled') setRides(historyResult.value);
+      if (activeResult.status === 'rejected') throw activeResult.reason;
+      const active = activeResult.value;
       if (active) {
         setActiveBike(active.bike);
         setActiveRideId(active.rideId);
@@ -213,14 +255,16 @@ export default function App() {
         setRideLimitMinutes(active.limitMinutes);
         scheduleRideLimitNotifications(active.rideId, active.bike.id, active.startedAt, active.limitMinutes).catch(() => {});
       } else {
+        await clearActiveRide(userId, recovered?.rideId).catch(() => {});
         setActiveBike(null);
         setActiveRideId(null);
         setRideStartedAt(null);
         setRideLimitMinutes(45);
+        if (recovered) setScreen((current) => current === 'active_ride' ? 'ride_history' : current);
         cancelRideLimitNotifications().catch(() => {});
       }
     } catch (e) {
-      Alert.alert('Could not load bikes and rides', (e as Error).message);
+      if (!recovered) Alert.alert('Could not load bikes and rides', (e as Error).message);
     } finally {
       setRideDataLoading(false);
     }
@@ -231,6 +275,7 @@ export default function App() {
   };
 
   const logOut = () => {
+    if (profile) void clearActiveRide(profile.id).catch(() => {});
     signOut();
     lastSuspensionNotice.current = null;
     setSuspensionEnd(null);
@@ -256,13 +301,13 @@ export default function App() {
     setScreen('verify_email');
   };
 
-  // Sign-up step 2 done: upload the requirements from step 1, then continue
+  // Complete identity verification after the email code is confirmed.
   const emailVerified = async (p: UserProfile) => {
     if (pendingDocs) {
       try {
         p = await submitIdentity(p.id, pendingDocs);
       } catch (e) {
-        Alert.alert('Photos not uploaded', `${(e as Error).message}\nPlease add your requirements again.`);
+        Alert.alert('Identity check failed', `${(e as Error).message}\nPlease add your requirements again.`);
       }
       setPendingDocs(null);
     }
@@ -299,8 +344,14 @@ export default function App() {
     setBikes((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
 
   /** Called by the Scan screen once the lock opens and the ride has been created. */
-  const startRide = (bike: BicycleItem, ride: { rideId: string; startedAt: number; limitMinutes: number }) => {
-    setActiveBike({ ...bike, status: 'in_use' });
+  const startRide = async (bike: BicycleItem, ride: { rideId: string; startedAt: number; limitMinutes: number }) => {
+    const ridingBike: BicycleItem = { ...bike, status: 'in_use' };
+    if (profile) {
+      await saveActiveRide({ ...ride, bike: ridingBike, userId: profile.id }).catch(() => {
+        Alert.alert('Ride started', 'The ride could not be saved for offline recovery. Keep the app open while riding.');
+      });
+    }
+    setActiveBike(ridingBike);
     setActiveRideId(ride.rideId);
     setRideStartedAt(ride.startedAt);
     setRideLimitMinutes(ride.limitMinutes);
@@ -309,12 +360,14 @@ export default function App() {
   };
 
   const queueReturn = async (inspection: InspectionResult) => {
-    if (!activeRideId || !profile) throw new Error('The active ride could not be found.');
-    const pending = { rideId: activeRideId, inspection };
-    await savePendingReturn(profile.id, pending);
+    const rideId = offlineRide?.rideId ?? activeRideId;
+    const userId = offlineRide?.userId ?? profile?.id;
+    if (!rideId || !userId) throw new Error('The active ride could not be found.');
+    const pending = { rideId, inspection };
+    await savePendingReturn(userId, pending);
     setPendingReturn(pending);
     cancelRideLimitNotifications().catch(() => {});
-    setScreen('ride_history');
+    if (!offlineRide) setScreen('ride_history');
   };
 
   const returnSync = useRef<Promise<void> | null>(null);
@@ -333,6 +386,7 @@ export default function App() {
         if (pending.rideId === activeRideId) cancelRideLimitNotifications().catch(() => {});
         const record = await rideService.syncRideReturn(pending.rideId, pending.inspection);
         if (cancelled) return;
+        await clearActiveRide(userId, pending.rideId);
         await clearPendingReturn(userId);
         await clearLockSession(pending.rideId).catch(() => {});
         if (cancelled) return;
@@ -377,6 +431,21 @@ export default function App() {
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         {showIntro ? (
           <IntroScreen onComplete={finishIntro} />
+        ) : checkingLocalRide ? (
+          <Screen header={<Header title="PedalPass" />}>
+            <T>Checking for an active ride…</T>
+          </Screen>
+        ) : offlineRide ? (
+          <ActiveRideScreen
+            bike={offlineRide.bike}
+            startedAt={offlineRide.startedAt}
+            rideLimitMinutes={offlineRide.limitMinutes}
+            rideId={offlineRide.rideId}
+            offline
+            returnPending={pendingReturn?.rideId === offlineRide.rideId}
+            onEndRide={queueReturn}
+            onLockBusyChange={(busy) => { offlineLockBusy.current = busy; }}
+          />
         ) : (
           <>
             {screen === 'login' && (

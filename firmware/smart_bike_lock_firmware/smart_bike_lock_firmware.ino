@@ -308,6 +308,7 @@ String stateToString(LockState s) {
 }
 
 struct BleCommand {
+  int connection;
   char text[224];
 };
 
@@ -315,7 +316,8 @@ QueueHandle_t bleCommands = nullptr;
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleStatus = nullptr;
 BLECharacteristic* bleReply = nullptr;
-std::atomic<bool> bleConnected{false};
+constexpr int NoBleConnection = -1;
+std::atomic<int> activeBleConnection{NoBleConnection};
 std::atomic<bool> bleNeedsAdvertising{false};
 uint32_t blePasskey = 0;
 bool wifiOn = false;
@@ -330,20 +332,29 @@ class LockBleCallbacks : public BLEServerCallbacks, public BLECharacteristicCall
   size_t used = 0;
   bool complete = false;
 
-  void onConnect(BLEServer*) override {
+  void onConnect(BLEServer* server, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->connect.conn_id;
+    int expected = NoBleConnection;
+    if (!activeBleConnection.compare_exchange_strong(expected, connection)) {
+      server->disconnect(connection);
+      return;
+    }
     used = 0;
     complete = false;
     xQueueReset(bleCommands);
     bleReply->setValue(String(""));
-    bleConnected = true;
   }
 
-  void onDisconnect(BLEServer*) override {
-    bleNeedsAdvertising = true;
-    bleConnected = false;
+  void onDisconnect(BLEServer*, esp_ble_gatts_cb_param_t* event) override {
+    int connection = event->disconnect.conn_id;
+    if (activeBleConnection.compare_exchange_strong(connection, NoBleConnection)) {
+      bleNeedsAdvertising = true;
+    }
   }
 
-  void onWrite(BLECharacteristic* characteristic) override {
+  void onWrite(BLECharacteristic* characteristic, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->write.conn_id;
+    if (connection != activeBleConnection.load()) return;
     const auto length = characteristic->getLength();
     if (complete || length == 0 || length > 20 || used + length >= sizeof(packet.text)) return;
     memcpy(packet.text + used, characteristic->getData(), length);
@@ -351,6 +362,7 @@ class LockBleCallbacks : public BLEServerCallbacks, public BLECharacteristicCall
     if (packet.text[used - 1] != '\n') return;
     packet.text[used - 1] = '\0';
     complete = true;
+    packet.connection = connection;
     xQueueSend(bleCommands, &packet, 0);
   }
 };
@@ -1002,13 +1014,15 @@ void handleBleCommand(const BleCommand& packet) {
 }
 
 void serviceLockConnection() {
+  const int connection = activeBleConnection.load();
+  const bool bleConnected = connection != NoBleConnection;
   if (!bleConnected) bleDisconnectRequested = false;
   if (wifiOn && WiFi.softAPgetStationNum() > 0) {
     pauseBleAdvertising();
     if (bleConnected) {
       if (!bleDisconnectRequested) {
         bleDisconnectRequested = true;
-        bleServer->disconnect(bleServer->getConnId());
+        bleServer->disconnect(connection);
       }
       return;
     }
@@ -1023,10 +1037,12 @@ void serviceLockConnection() {
     if (bleDisconnectRequested || (wifiOn && !stopWifi())) return;
     if (!bleSessionStarted) bleSessionStarted = millis();
     BleCommand packet;
-    if (xQueueReceive(bleCommands, &packet, 0) == pdTRUE) handleBleCommand(packet);
+    if (xQueueReceive(bleCommands, &packet, 0) == pdTRUE && packet.connection == activeBleConnection.load()) {
+      handleBleCommand(packet);
+    }
     if (millis() - bleSessionStarted > 45000) {
       bleDisconnectRequested = true;
-      bleServer->disconnect(bleServer->getConnId());
+      bleServer->disconnect(connection);
     }
     return;
   }

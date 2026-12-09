@@ -141,6 +141,13 @@ export async function requestUnlockToken(rideId: string): Promise<string> {
   return check<string>(await supabase.rpc('issue_unlock_token', { p_ride_id: rideId }));
 }
 
+export async function fetchBluetoothPairingPasskey(rideId: string): Promise<string | null> {
+  const result = await supabase.rpc('get_bluetooth_pairing_passkey', { p_ride_id: rideId });
+  // Allow the existing unlock flow while older backends are being updated.
+  if (result.error?.code === 'PGRST202') return null;
+  return check<string | null>(result);
+}
+
 /** Undo a ride that just started because the lock did not open. */
 export async function cancelRide(rideId: string): Promise<void> {
   check(await supabase.rpc('cancel_ride', { p_ride_id: rideId }));

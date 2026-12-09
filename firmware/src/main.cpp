@@ -6,6 +6,7 @@
 #include <BLEDevice.h>
 #include <BLESecurity.h>
 #include <atomic>
+#include "servo_bench_page.h"
 #include "esp_wifi.h"
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
@@ -22,8 +23,8 @@
  * - MG996R & SG90 VCC      <-- Right Green MP1584EN #2 OUT+ (Calibrated to 5.00V)
  * - Common Star Ground     <-- 3S BMS P-, Both MP1584EN GND, ESP32 GND (Pins 6,13,19)
  *
- * - GPIO 17 (Pin 9)        --> MG996R Metal-Gear Servo (Curved C-Shackle Bolt)
- * - GPIO 18 (Pin 11)       --> SG90 Micro Servo (Deadbolt Locking Pin)
+ * - GPIO 17               --> SG90 Micro Servo (Deadbolt Locking Pin)
+ * - GPIO 18               --> MG996R Metal-Gear Servo (Curved C-Shackle Bolt)
  * - GPIO 19 (Pin 12)       --> Active Piezo Buzzer (+) [Audio Feedback & Alarm]
  * - GPIO 21 (Pin 14)       --> 220-Ohm Resistor #1 --> Red LED (+) [Locked / Available]
  * - GPIO 22 (Pin 17)       --> 220-Ohm Resistor #2 --> Yellow LED (+) [On Park / Temp Lock]
@@ -51,8 +52,8 @@ const int   AP_MAX_CONN  = 1;              // 1 student connection slot at a tim
 // 2. GPIO PIN DEFINITIONS (MATCHED TO YOUR VERIFIED 2-LAYER PCB)
 // ============================================================================
 const int PIN_BUILTIN_LED  = 2;   // Onboard Blue LED on ESP32 (lights up when Wi-Fi AP is ready!)
-const int PIN_SERVO_CLATCH = 17;  // MG996R Curved C-Shackle Servo (Pin 11 from left on rotated header)
-const int PIN_SERVO_LOCK   = 18;  // SG90 Deadbolt Pin Servo (Pin 9 from left on rotated header)
+const int PIN_SERVO_CLATCH = 18;  // MG996R Curved C-Shackle Servo
+const int PIN_SERVO_LOCK   = 17;  // SG90 Deadbolt Pin Servo
 const int PIN_BUZZER       = 19;  // Active Piezo Buzzer (+) (Pin 8 from left on rotated header)
 const int PIN_LED_RED      = 21;  // Red LED (+) via 220-ohm [Locked / Available] (Pin 6)
 const int PIN_LED_YELLOW   = 22;  // Yellow LED (+) via 220-ohm [On Park / Temp Locked] (Pin 3)
@@ -64,10 +65,38 @@ const int PIN_LIMIT_SW     = 27;  // Optional KW11-3Z Limit Switch NO
 // 3. SERVO ANGLES & TIMING CONSTANTS
 // ============================================================================
 int CLATCH_ANGLE_CLOSED = 0;    // MG996R 0°   = Shackle closed
-int CLATCH_ANGLE_OPEN   = 180;  // MG996R 180° = Shackle open
+constexpr int SHACKLE_MAX_ANGLE = 540;
+constexpr int SHACKLE_MIN_PULSE_US = 500;
+constexpr int SHACKLE_MAX_PULSE_US = 2400;
+int CLATCH_ANGLE_OPEN = SHACKLE_MAX_ANGLE;
 
 int PIN_ANGLE_RETRACTED = 0;    // SG90 0°  = Deadbolt pin retracted (unlocked)
 int PIN_ANGLE_ENGAGED   = 90;   // SG90 90° = Deadbolt pin engaged (locked into notch)
+
+struct ServoCalibration {
+  int open = SHACKLE_MAX_ANGLE;
+  int closed = 0;
+  int raised = 0;
+  int engaged = 90;
+  int raiseMs = 400;
+  int shackleMs = 850;
+  int engageMs = 400;
+  int pinWhenOpen = 1;
+};
+
+ServoCalibration activeCalibration;
+ServoCalibration stagedCalibration;
+bool servoMaintenance = false;
+bool calibrationStaged = false;
+bool openBenchTested = false;
+enum class BenchStep { None, Raised, Open, Closed, PinnedOpen, PinnedClosed };
+BenchStep benchStep = BenchStep::None;
+char servoAdminPassword[17];
+#ifdef PEDALPASS_WIFI_ONLY_SERVO_BENCH
+constexpr bool WIFI_ONLY_SERVO_BENCH = true;
+#else
+constexpr bool WIFI_ONLY_SERVO_BENCH = false;
+#endif
 
 const unsigned long STATIONARY_REQUIRED_MS = 3000;
 const unsigned long IDLE_CLIENT_KICK_MS    = 180000;
@@ -226,18 +255,23 @@ void movePinServo(int targetAngle, int waitMs = 420) {
   lastPinAngle = targetAngle;
 }
 
+void writeShackleAngle(int targetAngle) {
+  const int boundedAngle = constrain(targetAngle, 0, SHACKLE_MAX_ANGLE);
+  cLatchServo.writeMicroseconds(map(boundedAngle, 0, SHACKLE_MAX_ANGLE, SHACKLE_MIN_PULSE_US, SHACKLE_MAX_PULSE_US));
+}
+
 void moveCLatchServo(int targetAngle, int waitMs = 850) {
-  cLatchServo.attach(PIN_SERVO_CLATCH, 500, 2400);
-  cLatchServo.write(targetAngle);
+  cLatchServo.attach(PIN_SERVO_CLATCH, SHACKLE_MIN_PULSE_US, SHACKLE_MAX_PULSE_US);
+  writeShackleAngle(targetAngle);
   delay(waitMs);
   cLatchServo.detach();
   lastCLatchAngle = targetAngle;
 }
 
 void executePhysicalUnlock() {
-  movePinServo(PIN_ANGLE_RETRACTED, 400);
-  moveCLatchServo(CLATCH_ANGLE_OPEN, 850);
-  movePinServo(PIN_ANGLE_ENGAGED, 400);
+  movePinServo(PIN_ANGLE_RETRACTED, activeCalibration.raiseMs);
+  moveCLatchServo(CLATCH_ANGLE_OPEN, activeCalibration.shackleMs);
+  if (activeCalibration.pinWhenOpen) movePinServo(PIN_ANGLE_ENGAGED, activeCalibration.engageMs);
 }
 
 bool executePhysicalLock(String &errorReason) {
@@ -247,27 +281,27 @@ bool executePhysicalLock(String &errorReason) {
     return false;
   }
 
-  movePinServo(PIN_ANGLE_RETRACTED, 400);
+  movePinServo(PIN_ANGLE_RETRACTED, activeCalibration.raiseMs);
 
-  cLatchServo.attach(PIN_SERVO_CLATCH, 500, 2400);
-  cLatchServo.write(CLATCH_ANGLE_CLOSED);
-  delay(850);
+  cLatchServo.attach(PIN_SERVO_CLATCH, SHACKLE_MIN_PULSE_US, SHACKLE_MAX_PULSE_US);
+  writeShackleAngle(CLATCH_ANGLE_CLOSED);
+  delay(activeCalibration.shackleMs);
   lastCLatchAngle = CLATCH_ANGLE_CLOSED;
 
   bool limitClosedCleanly = (digitalRead(PIN_LIMIT_SW) == LOW);
   if (enforceLimitSwitchCheck && !limitClosedCleanly) {
-    cLatchServo.write(CLATCH_ANGLE_OPEN);
-    delay(850);
+    writeShackleAngle(CLATCH_ANGLE_OPEN);
+    delay(activeCalibration.shackleMs);
     cLatchServo.detach();
     lastCLatchAngle = CLATCH_ANGLE_OPEN;
-    movePinServo(PIN_ANGLE_ENGAGED, 400);
+    if (activeCalibration.pinWhenOpen) movePinServo(PIN_ANGLE_ENGAGED, activeCalibration.engageMs);
     soundSpokeHazardAbort();
     errorReason = "SPOKE_OBSTRUCTION_AUTO_REVERSED: Shackle touched a spoke and auto-retracted to Open!";
     return false;
   }
 
   cLatchServo.detach();
-  movePinServo(PIN_ANGLE_ENGAGED, 400);
+  movePinServo(PIN_ANGLE_ENGAGED, activeCalibration.engageMs);
 
   preAlarmTriggered = false;
   fullSirenActive   = false;
@@ -294,7 +328,8 @@ void loadStateFromFlash() {
   tempLockCount   = prefs.getInt("tcount", 0);
   prefs.end();
   lastCLatchAngle = (currentState == STATE_IN_USE_RIDING) ? CLATCH_ANGLE_OPEN : CLATCH_ANGLE_CLOSED;
-  lastPinAngle    = PIN_ANGLE_ENGAGED;
+  lastPinAngle    = (currentState == STATE_IN_USE_RIDING && !activeCalibration.pinWhenOpen)
+    ? PIN_ANGLE_RETRACTED : PIN_ANGLE_ENGAGED;
 }
 
 String stateToString(LockState s) {
@@ -308,6 +343,7 @@ String stateToString(LockState s) {
 }
 
 struct BleCommand {
+  int connection;
   char text[224];
 };
 
@@ -315,7 +351,8 @@ QueueHandle_t bleCommands = nullptr;
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleStatus = nullptr;
 BLECharacteristic* bleReply = nullptr;
-std::atomic<bool> bleConnected{false};
+constexpr int NoBleConnection = -1;
+std::atomic<int> activeBleConnection{NoBleConnection};
 std::atomic<bool> bleNeedsAdvertising{false};
 uint32_t blePasskey = 0;
 bool wifiOn = false;
@@ -330,20 +367,29 @@ class LockBleCallbacks : public BLEServerCallbacks, public BLECharacteristicCall
   size_t used = 0;
   bool complete = false;
 
-  void onConnect(BLEServer*) override {
+  void onConnect(BLEServer* server, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->connect.conn_id;
+    int expected = NoBleConnection;
+    if (!activeBleConnection.compare_exchange_strong(expected, connection)) {
+      server->disconnect(connection);
+      return;
+    }
     used = 0;
     complete = false;
     xQueueReset(bleCommands);
     bleReply->setValue(String(""));
-    bleConnected = true;
   }
 
-  void onDisconnect(BLEServer*) override {
-    bleNeedsAdvertising = true;
-    bleConnected = false;
+  void onDisconnect(BLEServer*, esp_ble_gatts_cb_param_t* event) override {
+    int connection = event->disconnect.conn_id;
+    if (activeBleConnection.compare_exchange_strong(connection, NoBleConnection)) {
+      bleNeedsAdvertising = true;
+    }
   }
 
-  void onWrite(BLECharacteristic* characteristic) override {
+  void onWrite(BLECharacteristic* characteristic, esp_ble_gatts_cb_param_t* event) override {
+    const int connection = event->write.conn_id;
+    if (connection != activeBleConnection.load()) return;
     const auto length = characteristic->getLength();
     if (complete || length == 0 || length > 20 || used + length >= sizeof(packet.text)) return;
     memcpy(packet.text + used, characteristic->getData(), length);
@@ -351,6 +397,7 @@ class LockBleCallbacks : public BLEServerCallbacks, public BLECharacteristicCall
     if (packet.text[used - 1] != '\n') return;
     packet.text[used - 1] = '\0';
     complete = true;
+    packet.connection = connection;
     xQueueSend(bleCommands, &packet, 0);
   }
 };
@@ -449,6 +496,10 @@ void handleApiStatus() {
 }
 
 void handleApiUnlock() {
+  if (servoMaintenance) {
+    sendLockReply(409, "{\"ok\":false,\"error\":\"Lock is in servo maintenance.\"}");
+    return;
+  }
   recordClientActivity();
   sendCorsHeaders();
   String token     = lockArg("token");
@@ -480,7 +531,7 @@ void handleApiUnlock() {
     soundUnlockSuccess();
 
     sendLockReply(200,
-      "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"GREEN LED ON: SG90 retracted (0°), MG996R opened (180°), SG90 pinned open (90°).\"}");
+      "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"Unlock sequence completed.\"}");
     return;
   }
 
@@ -500,7 +551,7 @@ void handleApiUnlock() {
     soundUnlockSuccess();
 
     sendLockReply(200,
-      "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"GREEN LED ON: Ride resumed from Park! Shackle unlocked (180°).\"}");
+      "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_RIDING\",\"message\":\"Resume unlock sequence completed.\"}");
     return;
   }
 }
@@ -535,7 +586,7 @@ void handleApiTempLock() {
   soundTempLockPark();
 
   sendLockReply(200,
-    "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_TEMP_LOCKED\",\"temp_lock_count\":" + String(tempLockCount) + ",\"message\":\"YELLOW PARK LED ON: MG996R closed (0°) & SG90 pinned (90°). Bike reserved for you!\"}");
+    "{\"ok\":true,\"bike_id\":\"" + String(BIKE_ID) + "\",\"state\":\"IN_USE_TEMP_LOCKED\",\"temp_lock_count\":" + String(tempLockCount) + ",\"message\":\"Park lock sequence completed. Bike remains reserved.\"}");
 }
 
 void handleApiReturn() {
@@ -609,21 +660,16 @@ void handleApiReturn() {
 }
 
 void handleApiTest() {
+  if (servoMaintenance || server.arg("target") == "mg996r" || server.arg("target") == "sg90") {
+    server.send(403, "application/json", "{\"ok\":false,\"error\":\"Use the Servo Calibration page for servo tests.\"}");
+    return;
+  }
   recordClientActivity();
   sendCorsHeaders();
   String target = server.arg("target");
-  int    val    = server.arg("val").toInt();
   String msg    = "";
 
-  if (target == "mg996r") {
-    val = constrain(val, 0, 180);
-    moveCLatchServo(val, 800);
-    msg = "MG996R (GPIO 17) moved to " + String(val) + "° and detached PWM.";
-  } else if (target == "sg90") {
-    val = constrain(val, 0, 180);
-    movePinServo(val, 420);
-    msg = "SG90 (GPIO 18) moved to " + String(val) + "° and detached PWM.";
-  } else if (target == "led_red") {
+  if (target == "led_red") {
     manualLedOverrideMs = millis();
     digitalWrite(PIN_LED_RED, HIGH);
     digitalWrite(PIN_LED_YELLOW, LOW);
@@ -675,6 +721,10 @@ void handleApiTest() {
 }
 
 void handleApiReset() {
+  if (servoMaintenance) {
+    server.send(409, "application/json", "{\"ok\":false,\"error\":\"Finish servo maintenance first.\"}");
+    return;
+  }
   recordClientActivity();
   sendCorsHeaders();
   currentState      = STATE_AVAILABLE;
@@ -685,19 +735,160 @@ void handleApiReset() {
   preAlarmTriggered = false;
   saveStateToFlash();
 
-  movePinServo(PIN_ANGLE_RETRACTED, 350);
-  moveCLatchServo(CLATCH_ANGLE_CLOSED, 800);
-  movePinServo(PIN_ANGLE_ENGAGED, 350);
+  movePinServo(PIN_ANGLE_RETRACTED, activeCalibration.raiseMs);
+  moveCLatchServo(CLATCH_ANGLE_CLOSED, activeCalibration.shackleMs);
+  movePinServo(PIN_ANGLE_ENGAGED, activeCalibration.engageMs);
   updateStatusLEDs();
   beepTone(120, 60, 2);
 
   server.send(200, "application/json",
-    "{\"ok\":true,\"state\":\"AVAILABLE\",\"message\":\"Reset to AVAILABLE: Shackle closed (0°), Pin engaged (90°), Red LED ON, Token cleared.\"}");
+    "{\"ok\":true,\"state\":\"AVAILABLE\",\"message\":\"Reset to AVAILABLE after running the calibrated close sequence.\"}");
 }
 
 // ============================================================================
 // 10. BUILT-IN MOBILE APP & HARDWARE DIAGNOSTIC PORTAL (http://192.168.4.1)
 // ============================================================================
+void setActiveCalibration(const ServoCalibration &settings) {
+  activeCalibration = settings;
+  CLATCH_ANGLE_OPEN = settings.open;
+  CLATCH_ANGLE_CLOSED = settings.closed;
+  PIN_ANGLE_RETRACTED = settings.raised;
+  PIN_ANGLE_ENGAGED = settings.engaged;
+}
+
+bool validCalibration(const ServoCalibration &s) {
+  return s.open >= 0 && s.open <= SHACKLE_MAX_ANGLE && s.closed >= 0 && s.closed <= SHACKLE_MAX_ANGLE && s.open != s.closed &&
+    s.raised >= 0 && s.raised <= 180 && s.engaged >= 0 && s.engaged <= 180 && s.raised != s.engaged &&
+    s.raiseMs >= 300 && s.raiseMs <= 3000 && s.shackleMs >= 500 && s.shackleMs <= 3000 &&
+    s.engageMs >= 300 && s.engageMs <= 3000 && (s.pinWhenOpen == 0 || s.pinWhenOpen == 1);
+}
+
+void loadServoCalibration() {
+  ServoCalibration settings;
+  prefs.begin("servo", true);
+  if (prefs.getBytesLength("active540") == sizeof(settings) &&
+      prefs.getBytes("active540", &settings, sizeof(settings)) == sizeof(settings) && validCalibration(settings)) {
+    setActiveCalibration(settings);
+  } else if (prefs.getBytesLength("active") == sizeof(settings) &&
+      prefs.getBytes("active", &settings, sizeof(settings)) == sizeof(settings) &&
+      validCalibration(settings) && settings.open <= 180 && settings.closed <= 180) {
+    // Preserve the PWM endpoints of a previously bench-tested calibration.
+    settings.open *= 3;
+    settings.closed *= 3;
+    setActiveCalibration(settings);
+  }
+  servoMaintenance = prefs.getBool("maintenance", false);
+  prefs.end();
+}
+
+bool servoAdminAuthorized() {
+  if (WIFI_ONLY_SERVO_BENCH) return true;
+  if (server.authenticate("admin", servoAdminPassword)) return true;
+  server.requestAuthentication();
+  return false;
+}
+
+int calibrationArg(const char *key) {
+  String value = server.arg(key);
+  if (value.isEmpty() || value.length() > 4) return -1;
+  for (char digit : value) if (digit < '0' || digit > '9') return -1;
+  return value.toInt();
+}
+
+ServoCalibration requestedCalibration() {
+  ServoCalibration settings;
+  settings.open = calibrationArg("open");
+  settings.closed = calibrationArg("closed");
+  settings.raised = calibrationArg("raised");
+  settings.engaged = calibrationArg("engaged");
+  settings.raiseMs = calibrationArg("raiseMs");
+  settings.shackleMs = calibrationArg("shackleMs");
+  settings.engageMs = calibrationArg("engageMs");
+  settings.pinWhenOpen = calibrationArg("pinWhenOpen");
+  return settings;
+}
+
+bool sameCalibration(const ServoCalibration &a, const ServoCalibration &b) {
+  return a.open == b.open && a.closed == b.closed && a.raised == b.raised && a.engaged == b.engaged &&
+    a.raiseMs == b.raiseMs && a.shackleMs == b.shackleMs && a.engageMs == b.engageMs && a.pinWhenOpen == b.pinWhenOpen;
+}
+
+void handleServoSettings() {
+  if (!servoAdminAuthorized()) return;
+  const bool showingStaged = calibrationStaged && !server.hasArg("active");
+  const ServoCalibration &s = showingStaged ? stagedCalibration : activeCalibration;
+  String body = "{\"bike\":\"" + String(BIKE_ID) + "\",\"open\":" + s.open + ",\"closed\":" + s.closed;
+  body += ",\"raised\":" + String(s.raised) + ",\"engaged\":" + s.engaged + ",\"raiseMs\":" + s.raiseMs;
+  body += ",\"shackleMs\":" + String(s.shackleMs) + ",\"engageMs\":" + s.engageMs + ",\"pinWhenOpen\":" + s.pinWhenOpen;
+  body += ",\"step\":" + String(static_cast<int>(benchStep)) + ",\"staged\":" + String(showingStaged ? "true" : "false");
+  body += ",\"openTested\":" + String(openBenchTested ? "true" : "false");
+  body += ",\"maintenance\":" + String(servoMaintenance ? "true" : "false") + "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", body);
+}
+
+void handleServoBenchCommand() {
+  if (!servoAdminAuthorized()) return;
+  if (server.header("X-Servo-Bench") != "1" || server.arg("bike") != BIKE_ID ||
+      (currentState != STATE_AVAILABLE && currentState != STATE_RETURNED)) {
+    server.send(409, "text/plain", "Bench commands require the selected lock to have no active ride.");
+    return;
+  }
+
+  String action = server.arg("action");
+  const ServoCalibration settings = requestedCalibration();
+  if (action == "stage") {
+    if (!validCalibration(settings)) {
+      server.send(400, "text/plain", "Check the angle and timing ranges. Each servo needs distinct endpoints.");
+      return;
+    }
+    if (!prefs.begin("servo", false) || !prefs.putBool("maintenance", true)) {
+      prefs.end();
+      server.send(500, "text/plain", "Could not record maintenance mode.");
+      return;
+    }
+    prefs.end();
+    servoMaintenance = true;
+    calibrationStaged = true;
+    stagedCalibration = settings;
+    benchStep = BenchStep::None;
+    openBenchTested = false;
+  } else if (!calibrationStaged || !sameCalibration(settings, stagedCalibration)) {
+    server.send(409, "text/plain", "Upload the displayed settings for a bench test first.");
+    return;
+  } else if (action == "raise") {
+    movePinServo(stagedCalibration.raised, stagedCalibration.raiseMs);
+    benchStep = BenchStep::Raised;
+  } else if ((action == "open" || action == "close") && benchStep == BenchStep::Raised) {
+    const bool opening = action == "open";
+    moveCLatchServo(opening ? stagedCalibration.open : stagedCalibration.closed, stagedCalibration.shackleMs);
+    benchStep = opening ? BenchStep::Open : BenchStep::Closed;
+    if (opening && !stagedCalibration.pinWhenOpen) openBenchTested = true;
+  } else if (action == "engage" && (benchStep == BenchStep::Closed ||
+      (benchStep == BenchStep::Open && stagedCalibration.pinWhenOpen))) {
+    movePinServo(stagedCalibration.engaged, stagedCalibration.engageMs);
+    benchStep = benchStep == BenchStep::Closed ? BenchStep::PinnedClosed : BenchStep::PinnedOpen;
+    if (benchStep == BenchStep::PinnedOpen) openBenchTested = true;
+  } else if (action == "apply" && benchStep == BenchStep::PinnedClosed && openBenchTested) {
+    if (!prefs.begin("servo", false) ||
+        prefs.putBytes("active540", &stagedCalibration, sizeof(stagedCalibration)) != sizeof(stagedCalibration) ||
+        !prefs.putBool("maintenance", false)) {
+      prefs.end();
+      server.send(500, "text/plain", "Apply did not complete. Keep the lock in maintenance and retry.");
+      return;
+    }
+    prefs.end();
+    setActiveCalibration(stagedCalibration);
+    servoMaintenance = false;
+    calibrationStaged = false;
+    benchStep = BenchStep::None;
+  } else {
+    server.send(409, "text/plain", "Run the preceding bench step and verify the position first.");
+    return;
+  }
+  handleServoSettings();
+}
+
 void handleRootUi() {
   recordClientActivity();
   String html = R"rawliteral(
@@ -767,18 +958,7 @@ void handleRootUi() {
     <h3>🛠️ Hardware Bench Test (Direct Servo / LED / Buzzer)</h3>
     <p class="meta">Test each component on your FR4 PCB individually:</p>
 
-    <div class="meta" style="color:#fdba74;font-weight:700;">MG996R C-Latch Servo (GPIO 17):</div>
-    <div class="grid-3">
-      <button class="btn-sub" onclick="hwTest('mg996r',0)">0° (Closed)</button>
-      <button class="btn-sub" onclick="hwTest('mg996r',90)">90° (Half)</button>
-      <button class="btn-sub" onclick="hwTest('mg996r',180)">180° (Open)</button>
-    </div>
-
-    <div class="meta" style="color:#60a5fa;font-weight:700;margin-top:6px;">SG90 Deadbolt Pin Servo (GPIO 18):</div>
-    <div class="grid-2">
-      <button class="btn-sub" onclick="hwTest('sg90',0)">0° (Pin Retracted)</button>
-      <button class="btn-sub" onclick="hwTest('sg90',90)">90° (Pin Engaged)</button>
-    </div>
+    <p><a href="/servo" style="color:#60a5fa;">Open Servo Calibration</a></p>
 
     <div class="meta" style="color:#cbd5e1;font-weight:700;margin-top:6px;">3 Status LEDs (GPIO 21, 22, 23) & Buzzer (GPIO 19):</div>
     <div class="grid-3">
@@ -827,7 +1007,7 @@ void handleRootUi() {
       document.getElementById('ledGrn').className = 'led-dot' + (d.state === 'IN_USE_RIDING' ? ' active' : '');
 
       document.getElementById('sensorInfo').textContent =
-        'MG996R (G17): ' + d.clatch_angle + '° | SG90 Pin (G18): ' + d.pin_angle +
+        'MG996R (G18): ' + d.clatch_angle + '° | SG90 Pin (G17): ' + d.pin_angle +
         '° | Park Count: ' + d.temp_lock_count;
     } catch (e) {}
   }
@@ -1002,13 +1182,15 @@ void handleBleCommand(const BleCommand& packet) {
 }
 
 void serviceLockConnection() {
+  const int connection = activeBleConnection.load();
+  const bool bleConnected = connection != NoBleConnection;
   if (!bleConnected) bleDisconnectRequested = false;
   if (wifiOn && WiFi.softAPgetStationNum() > 0) {
     pauseBleAdvertising();
     if (bleConnected) {
       if (!bleDisconnectRequested) {
         bleDisconnectRequested = true;
-        bleServer->disconnect(bleServer->getConnId());
+        bleServer->disconnect(connection);
       }
       return;
     }
@@ -1023,10 +1205,12 @@ void serviceLockConnection() {
     if (bleDisconnectRequested || (wifiOn && !stopWifi())) return;
     if (!bleSessionStarted) bleSessionStarted = millis();
     BleCommand packet;
-    if (xQueueReceive(bleCommands, &packet, 0) == pdTRUE) handleBleCommand(packet);
+    if (xQueueReceive(bleCommands, &packet, 0) == pdTRUE && packet.connection == activeBleConnection.load()) {
+      handleBleCommand(packet);
+    }
     if (millis() - bleSessionStarted > 45000) {
       bleDisconnectRequested = true;
-      bleServer->disconnect(bleServer->getConnId());
+      bleServer->disconnect(connection);
     }
     return;
   }
@@ -1058,10 +1242,35 @@ void setup() {
 
   digitalWrite(PIN_BUZZER, LOW);
 
+  loadServoCalibration();
   loadStateFromFlash();
   runBootSelfTest();
 
   server.on("/", HTTP_GET, handleRootUi);
+  if (WIFI_ONLY_SERVO_BENCH) {
+    Serial.println("Servo bench login: Wi-Fi only (bench firmware)");
+  } else {
+    snprintf(servoAdminPassword, sizeof(servoAdminPassword), "%08lx%08lx",
+      static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()));
+    if (prefs.begin("servo", false)) {
+      String savedPassword = prefs.getString("bench_password", "");
+      if (savedPassword.length() == sizeof(servoAdminPassword) - 1) {
+        savedPassword.toCharArray(servoAdminPassword, sizeof(servoAdminPassword));
+      } else {
+        prefs.putString("bench_password", servoAdminPassword);
+      }
+      prefs.end();
+    }
+    Serial.printf("Servo bench login (admin): %s\n", servoAdminPassword);
+  }
+  const char *benchHeaders[] = {"X-Servo-Bench"};
+  server.collectHeaders(benchHeaders, 1);
+  server.on("/servo", HTTP_GET, []() {
+    if (!servoAdminAuthorized()) return;
+    server.send_P(200, "text/html", SERVO_BENCH_PAGE);
+  });
+  server.on("/servo/settings", HTTP_GET, handleServoSettings);
+  server.on("/servo/settings", HTTP_POST, handleServoBenchCommand);
   server.on("/api/status", HTTP_GET, handleApiStatus);
   server.on("/api/unlock", HTTP_POST, handleApiUnlock);
   server.on("/api/templock", HTTP_POST, handleApiTempLock);

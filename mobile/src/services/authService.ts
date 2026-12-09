@@ -2,10 +2,11 @@
  * Sign in / sign up with Supabase Auth.
  *
  * Sign-up flow: signUp() → Supabase emails a 6-digit code → verifyCode() → signed in
- * → upload school ID, COR and selfie → submitVerification() → staff approve in the web portal.
+ * then submit the school documents for automatic verification.
  * The database trigger (supabase/schema.sql → handle_new_user) creates the "profiles" row.
  */
-import { decode } from 'base64-arraybuffer';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { Image } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { MemberType, UserProfile, VerificationStatus } from '../types';
 
@@ -134,33 +135,40 @@ export async function resendCode(email: string): Promise<void> {
   if (error) throw new AuthError(error.message);
 }
 
-export type VerificationDoc = 'id' | 'cor' | 'selfie';
+export type VerificationDoc = 'id' | 'cor';
 
-/** Uploads one verification photo (base64 JPEG from the image picker) to the private bucket. */
-export async function uploadVerificationPhoto(userId: string, doc: VerificationDoc, base64: string): Promise<void> {
-  const { error } = await supabase.storage
-    .from('verification')
-    .upload(`${userId}/${doc}.jpg`, decode(base64), { contentType: 'image/jpeg', upsert: true });
-  if (error) throw new AuthError(error.message);
+export type IdentityDocs = { id: string; cor?: string };
+
+export async function prepareIdentityPhoto(uri: string): Promise<string> {
+  const { width, height } = await Image.getSize(uri);
+  const longest = Math.max(width, height);
+  const resize = width >= height ? { width: 1600 } : { height: 1600 };
+  const photo = await manipulateAsync(uri, longest > 1600 ? [{ resize }] : [], {
+    format: SaveFormat.JPEG, compress: 0.72, base64: true,
+  });
+  if (!photo.base64) throw new AuthError('Could not read the photo. Retake it and try again.');
+  return photo.base64;
 }
 
-/** Sends the uploaded photos for staff review. Returns the refreshed profile. */
-export async function submitVerification(userId: string): Promise<UserProfile> {
-  const { error } = await supabase.rpc('submit_verification');
-  if (error) throw new AuthError(error.message);
-  return loadProfile(userId);
+async function verifyIdentity(body: {
+  action: 'check_identity' | 'complete_identity';
+  docs: IdentityDocs;
+  memberType?: MemberType;
+  studentId?: string;
+}): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('scan-cor', { body });
+  if (!error && data?.passed === true) return;
+  const details = await error?.context?.json?.().catch(() => null);
+  throw new AuthError(details?.error ?? 'Identity check is temporarily unavailable. Try again.');
 }
 
-/** Base64 JPEGs of the identity requirements: students send all three, faculty/staff only their ID. */
-export type IdentityDocs = { id: string; cor?: string; selfie?: string };
+export function checkIdentity(memberType: MemberType, studentId: string, docs: IdentityDocs): Promise<void> {
+  return verifyIdentity({ action: 'check_identity', memberType, studentId, docs });
+}
 
-/** Uploads the requirement photos, then sends them for admin review. */
 export async function submitIdentity(userId: string, docs: IdentityDocs): Promise<UserProfile> {
-  for (const doc of ['id', 'cor', 'selfie'] as const) {
-    const photo = docs[doc];
-    if (photo) await uploadVerificationPhoto(userId, doc, photo);
-  }
-  return submitVerification(userId);
+  await verifyIdentity({ action: 'complete_identity', docs });
+  return loadProfile(userId);
 }
 
 export async function signOut(): Promise<void> {
