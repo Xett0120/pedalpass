@@ -219,7 +219,18 @@
 
 .account-login__mascot-copy { position: relative; z-index: 2; padding: 42px 42px 0; }
 
+.account-login__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-tertiary);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
 
+.account-login__status i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 13px rgba(245, 184, 46, 0.8); }
 
 .account-login__mascot-copy h2 {
   max-width: 330px;
@@ -272,6 +283,7 @@
   .account-login__shell { min-height: 100vh; border: none; border-radius: 0; }
   .account-login__mascot-panel { min-height: 190px; }
   .account-login__mascot-copy { padding: 22px 22px 0; }
+  .account-login__status { font-size: 10px; }
   .account-login__mascot-copy h2 { max-width: 210px; margin-top: 10px; font-size: 23px; }
   .account-login__mascot { right: -12px; bottom: -6px; width: clamp(158px, 46vw, 205px); }
   .account-login__form-panel { padding: 22px 22px 30px; }
