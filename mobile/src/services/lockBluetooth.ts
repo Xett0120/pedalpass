@@ -49,20 +49,16 @@ type BluetoothLock = {
   send: (action: string, token: string, riderId?: string) => Promise<unknown>;
 };
 
-export async function requireBluetoothReady(): Promise<BleManager> {
-  if (!NativeModules.BlePlx) throw new Error('Bluetooth requires the PedalPass native app.');
-  await bluetoothPermissions();
-  if (!manager) {
-    const { BleManager } = await import('react-native-ble-plx');
-    manager ??= new BleManager();
-  }
-  if (await manager.state() !== 'PoweredOn') throw new Error('Turn on Bluetooth to connect to the smart lock.');
-  return manager;
-}
-
 export function withBluetoothLock<T>(ids: string[], useLock: (lock: BluetoothLock) => Promise<T>): Promise<T> {
   const work = pending.then(async () => {
-    const manager = await requireBluetoothReady();
+    if (!NativeModules.BlePlx) throw new Error('Bluetooth requires the PedalPass native app.');
+    await bluetoothPermissions();
+    if (!manager) {
+      const { BleManager } = await import('react-native-ble-plx');
+      manager = new BleManager();
+    }
+    if (await manager.state() !== 'PoweredOn') throw new Error('Turn on Bluetooth to connect to the smart lock.');
+
     const nearby = await findDevice(manager, ids);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

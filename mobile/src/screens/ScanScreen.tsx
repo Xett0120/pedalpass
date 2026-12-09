@@ -7,11 +7,11 @@ import { colors, radius, shadow } from '../theme';
 import { Icon } from '../components/Icon';
 import { Badge, Button, Card, Header, Row, Screen, T } from '../components/ui';
 import { clearLockSession, parseBikeQr, unlockBike } from '../services/lockService';
-import { requireBluetoothReady } from '../services/lockBluetooth';
 import {
   cancelRide,
   fetchBike,
   fetchBluetoothPairingPasskey,
+  isLowBattery,
   requestUnlockToken,
   startRide,
 } from '../services/rideService';
@@ -39,6 +39,7 @@ type AccessCheck = { title: string; ok: boolean; detail: string };
 function accessChecks(user: UserProfile, bike: BicycleItem, hasActiveRide: boolean): AccessCheck[] {
   const approved = !user.verificationStatus || user.verificationStatus === 'approved';
   return [
+    { title: 'Bike found in the fleet', ok: true, detail: `${bike.id} • ${bike.station}` },
     {
       title: 'Your account is approved',
       ok: approved,
@@ -53,6 +54,13 @@ function accessChecks(user: UserProfile, bike: BicycleItem, hasActiveRide: boole
       title: 'Bike is docked and available',
       ok: bike.status === 'available',
       detail: bike.status === 'available' ? 'Ready to unlock.' : `Status: ${bike.status.replace('_', ' ')}.`,
+    },
+    {
+      title: 'Lock battery is charged',
+      ok: !isLowBattery(bike),
+      detail: !isLowBattery(bike)
+        ? 'The smart lock has enough power for a full ride.'
+        : 'This bicycle is unavailable because its smart-lock battery is low. Please choose another bicycle.',
     },
   ];
 }
@@ -225,10 +233,6 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
     setUnlocking(true);
     let ride: { rideId: string; startedAt: number; limitMinutes: number } | undefined;
     try {
-      if (bluetoothOnly) {
-        setStage('Checking Bluetooth...');
-        await requireBluetoothReady();
-      }
       setStage('Reserving bike...');
       ride = await startRide(bike.id, qrCode);
       setStage('Getting unlock key...');
@@ -360,7 +364,6 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
               <T variant="h3">How to unlock</T>
             </Row>
             {[
-              ['bluetooth', 'Turn on Bluetooth', 'Enable Bluetooth on your phone before unlocking.'],
               ['qr_code_scanner', 'Scan', 'Find the QR code on the bike lock.'],
               ['verified_user', 'Verify', 'We securely check you and the bike.'],
               ['lock_open', 'Unlock', 'Unlock the bicycle and start your ride.'],
@@ -398,6 +401,7 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
               <View style={{ flex: 1, gap: 3 }}>
                 <T variant="h2" style={{ color: colors.primary }}>{bike.id}</T>
                 <T variant="small" style={{ fontWeight: '700' }}>{bike.model}</T>
+                <T variant="tiny">{bike.station}</T>
               </View>
             </Row>
           </Card>
@@ -429,7 +433,7 @@ export function ScanScreen({ user, bikes, hasActiveRide, onNavigate, onStartRide
             ))}
             <T variant="tiny">
               {canUseBluetooth
-                ? 'Turn on Bluetooth, then tap Unlock. Your phone may ask for the pairing code.'
+                ? 'Tap Unlock to reserve the bike and connect over Bluetooth. Your phone may ask for the pairing code.'
                 : 'Tap Unlock to connect to the smart lock.'}
             </T>
           </Card>

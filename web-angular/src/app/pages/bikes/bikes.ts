@@ -44,7 +44,7 @@ export class BikesPage implements OnInit {
       (b) =>
         (!this.queue() || this.dueIds().has(b.id)) &&
         (this.statusFilter() === 'all' || shownStatus(b) === this.statusFilter()) &&
-        (!q || `${b.id} ${b.model}`.toLowerCase().includes(q)),
+        (!q || `${b.id} ${b.node_id} ${b.model}`.toLowerCase().includes(q)),
     );
   });
 

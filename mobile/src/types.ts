@@ -45,6 +45,8 @@ export type VerificationStatus = 'needs_documents' | 'pending_review' | 'approve
 export interface BicycleItem {
   id: string; // e.g. "BP-001"
   model: string; // "DYCI Campus Cruiser"
+  battery: number;
+  rangeKm: number;
   station: string;
   bay: string;
   /** inspection = an issue was reported, maintenance must check it first (migration 009) */
